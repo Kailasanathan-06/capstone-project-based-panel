@@ -1,3 +1,5 @@
+import { TOPOLOGY, canonicalPosition, buildEdges, validateTopology } from './topology.js';
+
 const SHAPE_GEOMETRY = {
   server: 'box',
   storage: 'cylinder',
@@ -21,6 +23,7 @@ export class TwinScene {
     this.onSelect = options.onSelect || function () {};
     this.nodes = new Map();
     this.links = [];
+    this.currentNodes = [];
     this.packets = [];
     this.selectedId = null;
     this.labelsVisible = true;
@@ -28,7 +31,7 @@ export class TwinScene {
     this.reducedMotion = false;
     this.paused = false;
     this.theme = 'dark';
-    this.cameraState = { theta: 0.68, phi: 1.15, radius: 34, target: { x: 0, y: 0, z: 0 } };
+    this.cameraState = { theta: 0.68, phi: 1.1, radius: 26, target: { x: 0, y: 0, z: 0 } };
     this.pointer = null;
     this.geometryCache = new Map();
     this.materialCache = new Map();
@@ -70,7 +73,7 @@ export class TwinScene {
         var rim = new THREE.DirectionalLight(0x38bdf8, 0.55);
         rim.position.set(-12, 6, -10);
         this.scene.add(rim);
-        this.grid = new THREE.GridHelper(46, 23, 0x1d3c60, 0x10213a);
+        this.grid = new THREE.GridHelper(30, 15, 0x1d3c60, 0x10213a);
         this.grid.material.transparent = true;
         this.grid.material.opacity = 0.45;
         this.scene.add(this.grid);
@@ -196,6 +199,93 @@ export class TwinScene {
       return this.tagObject(group, id);
     }
     return this.tagObject(new THREE.Mesh(this.geometry(shape, size), material), id);
+  }
+
+  nodeRadius(record) {
+    return Math.max(0.65, (Number(record.data.size) || 1) * 1.05);
+  }
+
+  connectionPoints(from, to, curve) {
+    if (!from || !to) return null;
+    var start;
+    var end;
+    if (this.mode === 'webgl' && from.object && to.object && this.world) {
+      var THREE = this.THREE;
+      this.world.updateMatrixWorld(true);
+      start = new THREE.Vector3();
+      end = new THREE.Vector3();
+      from.object.getWorldPosition(start);
+      to.object.getWorldPosition(end);
+      start = { x: start.x, y: start.y, z: start.z };
+      end = { x: end.x, y: end.y, z: end.z };
+    } else {
+      start = { x: from.position.x, y: from.position.y, z: from.position.z };
+      end = { x: to.position.x, y: to.position.y, z: to.position.z };
+    }
+    var dx = end.x - start.x;
+    var dy = end.y - start.y;
+    var dz = end.z - start.z;
+    var distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (distance < 0.001) return { path: [start, end] };
+    var ux = dx / distance;
+    var uy = dy / distance;
+    var uz = dz / distance;
+    var startTrim = Math.min(distance * 0.35, this.nodeRadius(from));
+    var endTrim = Math.min(distance * 0.35, this.nodeRadius(to));
+    var trimmedStart = { x: start.x + ux * startTrim, y: start.y + uy * startTrim, z: start.z + uz * startTrim };
+    var trimmedEnd = { x: end.x - ux * endTrim, y: end.y - uy * endTrim, z: end.z - uz * endTrim };
+    if (!curve) return { path: [trimmedStart, trimmedEnd] };
+    var bend = Math.min(distance * 0.18, Number(curve) || 0.9);
+    var mid = {
+      x: (trimmedStart.x + trimmedEnd.x) / 2 - uz * bend,
+      y: (trimmedStart.y + trimmedEnd.y) / 2 + bend * 0.55,
+      z: (trimmedStart.z + trimmedEnd.z) / 2 + ux * bend
+    };
+    var path = [];
+    for (var step = 0; step <= 12; step += 1) {
+      var t = step / 12;
+      var inverse = 1 - t;
+      path.push({
+        x: inverse * inverse * trimmedStart.x + 2 * inverse * t * mid.x + t * t * trimmedEnd.x,
+        y: inverse * inverse * trimmedStart.y + 2 * inverse * t * mid.y + t * t * trimmedEnd.y,
+        z: inverse * inverse * trimmedStart.z + 2 * inverse * t * mid.z + t * t * trimmedEnd.z
+      });
+    }
+    return { path: path };
+  }
+
+  linkGeometry(path) {
+    var THREE = this.THREE;
+    return new THREE.BufferGeometry().setFromPoints(path.map(function (point) {
+      return new THREE.Vector3(point.x, point.y, point.z);
+    }));
+  }
+
+  refreshLinks() {
+    var self = this;
+    this.links.forEach(function (record) {
+      var from = self.nodes.get(record.from);
+      var to = self.nodes.get(record.to);
+      var connection = self.connectionPoints(from, to, record.data.curve);
+      if (!connection) return;
+      record.path = connection.path;
+      if (self.mode === 'webgl' && record.object) {
+        if (record.object.geometry) record.object.geometry.dispose();
+        record.object.geometry = self.linkGeometry(record.path);
+      }
+    });
+    this.needsRender = true;
+  }
+
+  setNodePosition(id, position) {
+    var record = this.nodes.get(id);
+    if (!record) return;
+    record.position = { x: position.x, y: position.y, z: position.z };
+    var current = this.currentNodes.find(function (node) { return node.id === id; });
+    if (current) current.position = { x: position.x, y: position.y, z: position.z };
+    if (this.mode === 'webgl' && record.object) record.object.position.set(record.position.x, record.position.y, record.position.z);
+    if (this.selectedId === id && this.selectionRing) this.selectionRing.position.set(record.position.x, record.position.y, record.position.z);
+    this.refreshLinks();
   }
 
   bindEvents() {
@@ -335,7 +425,9 @@ export class TwinScene {
     }
     if (!enabled || !this.THREE) return;
     var THREE = this.THREE;
-    var geometry = new THREE.BoxGeometry(120, 56, 128);
+    var min = TOPOLOGY.boundary.min;
+    var max = TOPOLOGY.boundary.max;
+    var geometry = new THREE.BoxGeometry(max.x - min.x, max.y - min.y, max.z - min.z);
     var group = new THREE.Group();
     group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
       color: 0x38bdf8, transparent: true, opacity: 0.025, side: THREE.BackSide, depthWrite: false
@@ -344,7 +436,7 @@ export class TwinScene {
       new THREE.EdgesGeometry(geometry),
       new THREE.LineBasicMaterial({ color: 0x2e6f9e, transparent: true, opacity: 0.35 })
     ));
-    group.position.set(0, 2, -2);
+    group.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
     this.boundary = group;
     this.world.add(group);
     this.needsRender = true;
@@ -359,6 +451,7 @@ export class TwinScene {
     this.labelLayer.textContent = '';
     this.nodes.clear();
     this.links = [];
+    this.currentNodes = [];
     this.packets = [];
     this.selectedId = null;
     if (this.selectionRing) this.selectionRing.visible = false;
@@ -368,11 +461,18 @@ export class TwinScene {
   setView(nodes, links, options) {
     this.clear();
     var self = this;
-    nodes.forEach(function (node) { self.addNode(node); });
-    links.forEach(function (link) { self.addLink(link); });
+    this.currentNodes = (nodes || []).map(function (node) {
+      var copy = Object.assign({}, node);
+      copy.position = canonicalPosition(node) || (node.position ? { x: node.position.x, y: node.position.y, z: node.position.z } : { x: 0, y: 0, z: 0 });
+      return copy;
+    });
+    var layoutLinks = buildEdges(this.currentNodes, links || []);
+    validateTopology(this.currentNodes, layoutLinks);
+    this.currentNodes.forEach(function (node) { self.addNode(node); });
+    layoutLinks.forEach(function (link) { self.addLink(link); });
     this.setTheme((options && options.theme) || 'dark');
     this.setBoundary(!!(options && options.boundary));
-    if (options && options.fit !== false) this.fit(nodes);
+    if (options && options.fit !== false) this.fit(this.currentNodes);
     this.needsRender = true;
   }
 
@@ -404,18 +504,15 @@ export class TwinScene {
   }
 
   addLink(link) {
-    var record = { data: link, object: null };
+    var from = this.nodes.get(link.from);
+    var to = this.nodes.get(link.to);
+    var connection = this.connectionPoints(from, to, link.curve);
+    if (!connection) return;
+    var record = { data: link, from: link.from, to: link.to, path: connection.path, object: null };
     if (this.mode === 'webgl') {
-      var from = this.nodes.get(link.from);
-      var to = this.nodes.get(link.to);
-      if (!from || !to) return;
-      var geometry = new this.THREE.BufferGeometry().setFromPoints([
-        new this.THREE.Vector3(from.position.x, from.position.y, from.position.z),
-        new this.THREE.Vector3(to.position.x, to.position.y, to.position.z)
-      ]);
       var color = typeof link.color === 'number' ? link.color : 0x426996;
       var material = new this.THREE.LineBasicMaterial({ color: color, transparent: true, opacity: link.opacity || 0.65 });
-      var line = new this.THREE.Line(geometry, material);
+      var line = new this.THREE.Line(this.linkGeometry(connection.path), material);
       this.world.add(line);
       record.object = line;
     }
@@ -518,12 +615,24 @@ export class TwinScene {
       z: (min.z + max.z) / 2
     };
     var span = Math.max(max.x - min.x, max.y - min.y, max.z - min.z, 8);
-    this.cameraState.radius = Math.max(18, Math.min(95, span * 1.65));
+    this.cameraState.radius = Math.max(16, Math.min(42, span * 1.7));
     this.updateCamera();
   }
 
+  fitNetwork() {
+    this.fit(this.currentNodes);
+  }
+
+  focusKnown(id) {
+    var position = canonicalPosition({ id: id });
+    if (!position) return false;
+    this.tweenCamera(position, Math.min(this.cameraState.radius, 20));
+    return true;
+  }
+
   resetCamera() {
-    this.cameraState = { theta: 0.68, phi: 1.15, radius: 34, target: { x: 0, y: 0, z: 0 } };
+    var central = canonicalPosition({ id: 'CENTRAL' }) || { x: 0, y: 0, z: 0 };
+    this.cameraState = { theta: 0.68, phi: 1.1, radius: 26, target: central };
     this.updateCamera();
   }
 
@@ -536,10 +645,20 @@ export class TwinScene {
     var from = this.nodes.get(fromId);
     var to = this.nodes.get(toId);
     if (!from || !to) return;
+    var route = options && options.route;
+    if (!route) {
+      var match = this.links.find(function (link) {
+        return (link.from === fromId && link.to === toId) || (link.from === toId && link.to === fromId);
+      });
+      if (match) route = match.from === fromId ? match.path : match.path.slice().reverse();
+    }
+    var connection = this.connectionPoints(from, to, 0);
+    var path = route || (connection && connection.path) || [from.position, to.position];
     var self = this;
     var packet = {
       from: from.position,
       to: to.position,
+      path: path.slice(),
       progress: 0,
       state: (options && options.state) || 'QUEUED',
       color: (options && options.color) || 0xf59e0b,
@@ -580,9 +699,15 @@ export class TwinScene {
   }
 
   positionPacket(packet) {
-    var x = packet.from.x + (packet.to.x - packet.from.x) * packet.progress;
-    var y = packet.from.y + (packet.to.y - packet.from.y) * packet.progress;
-    var z = packet.from.z + (packet.to.z - packet.from.z) * packet.progress;
+    var path = packet.path && packet.path.length > 1 ? packet.path : [packet.from, packet.to];
+    var scaled = Math.min(0.999999, Math.max(0, packet.progress)) * (path.length - 1);
+    var index = Math.floor(scaled);
+    var fraction = scaled - index;
+    var start = path[index];
+    var end = path[Math.min(path.length - 1, index + 1)];
+    var x = start.x + (end.x - start.x) * fraction;
+    var y = start.y + (end.y - start.y) * fraction;
+    var z = start.z + (end.z - start.z) * fraction;
     if (this.mode === 'webgl' && packet.object) packet.object.position.set(x, y, z);
     packet.screen = { x: x, y: y, z: z };
   }
@@ -665,20 +790,22 @@ export class TwinScene {
         node.label.style.display = 'none';
         return;
       }
-      var y = point.y;
-      var width = Math.max(70, String(node.label || node.id).length * 7);
+      var width = Math.min(190, Math.max(70, String(node.label || node.id).length * 7));
+      var y = point.y - (Number(node.data.size) || 1) * 9 - 8;
       placed.sort(function (a, b) { return a.y - b.y; });
       for (var pass = 0; pass < 12; pass += 1) {
         var collision = placed.some(function (item) {
           return Math.abs(item.x - point.x) < (item.width + width) / 2 && Math.abs(item.y - y) < 22;
         });
         if (!collision) break;
-        y += 23;
+        y -= 23;
       }
-      placed.push({ x: point.x, y: y, width: width });
+      var left = Math.max(width / 2 + 6, Math.min(this.width - width / 2 - 6, point.x));
+      var top = Math.max(24, Math.min(this.height - 6, y));
+      placed.push({ x: left, y: top, width: width });
       node.label.style.display = 'block';
-      node.label.style.left = point.x + 'px';
-      node.label.style.top = y + 'px';
+      node.label.style.left = left + 'px';
+      node.label.style.top = top + 'px';
     });
   }
 
@@ -687,9 +814,10 @@ export class TwinScene {
     if (!context) return;
     context.clearRect(0, 0, this.width, this.height);
     var self = this;
+    this.nodes.forEach(function (node) { node.screen = self.project2d(node.position); });
     if (this.boundary2d) {
-      var topLeft = this.project2d({ x: -58, y: 28, z: -60 });
-      var bottomRight = this.project2d({ x: 58, y: -24, z: 58 });
+      var topLeft = this.project2d(TOPOLOGY.boundary.min);
+      var bottomRight = this.project2d(TOPOLOGY.boundary.max);
       context.strokeStyle = '#2e6f9e';
       context.globalAlpha = 0.45;
       context.strokeRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
@@ -697,22 +825,25 @@ export class TwinScene {
     }
     if (this.linksVisible) {
       this.links.forEach(function (link) {
-        var from = self.nodes.get(link.from);
-        var to = self.nodes.get(link.to);
-        if (!from || !to || !from.screen || !to.screen) return;
+        if (!link.path || link.path.length < 2) return;
         context.beginPath();
-        context.strokeStyle = link.color === 0xfb7185 ? '#fb7185' : '#426996';
-        context.globalAlpha = link.opacity || 0.65;
-        context.moveTo(from.screen.x, from.screen.y);
-        context.lineTo(to.screen.x, to.screen.y);
+        context.strokeStyle = '#' + Number(link.data.color || 0x426996).toString(16).padStart(6, '0');
+        context.globalAlpha = link.data.opacity || 0.65;
+        context.lineWidth = link.data.status === 'attack' ? 2.5 : 1.4;
+        link.path.forEach(function (point, index) {
+          var screen = self.project2d(point);
+          if (index === 0) context.moveTo(screen.x, screen.y);
+          else context.lineTo(screen.x, screen.y);
+        });
         context.stroke();
+        context.lineWidth = 1;
       });
     }
     context.globalAlpha = 1;
     this.nodes.forEach(function (node) {
       if (!node.screen) return;
       context.beginPath();
-      context.fillStyle = '#' + String(node.data.color || 0x38bdf8).padStart(6, '0');
+      context.fillStyle = '#' + Number(node.data.color || 0x38bdf8).toString(16).padStart(6, '0');
       context.arc(node.screen.x, node.screen.y, 10 * (node.data.size || 1), 0, Math.PI * 2);
       context.fill();
       if (node.data.id === self.selectedId) {

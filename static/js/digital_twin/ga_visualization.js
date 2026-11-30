@@ -1,4 +1,5 @@
 import { display, escapeHtml } from './api_client.js';
+import { TOPOLOGY, positionForId } from './topology.js';
 
 const COLORS = {
   queue: 0xa78bfa,
@@ -166,7 +167,7 @@ export function buildDatasetSchedulingGraph(inspection) {
     status: 'online',
     color: COLORS.queue,
     size: 1.05,
-    position: { x: -18, y: -8, z: 24 },
+    position: Object.assign({}, TOPOLOGY.dataset.position),
     meta: {
       kicker: 'SELECTED DATASET',
       sections: [{
@@ -182,14 +183,12 @@ export function buildDatasetSchedulingGraph(inspection) {
     }
   });
 
-  var destinationZones = {
-    LOCAL_STORAGE: { x: -36, y: -3, z: 10 },
-    MEC_STORAGE: { x: 30, y: -2, z: 8 },
-    CLOUD_STORAGE: { x: 0, y: 18, z: 42 },
-    UNASSIGNED: { x: 12, y: -14, z: 24 }
-  };
   destinations.slice(0, 6).forEach(function (destination, index) {
-    var zone = destinationZones[destination] || { x: 12 + index * 6, y: 2 - index * 3, z: 16 };
+    var zone = positionForId(destination) || {
+      x: TOPOLOGY.dataset.position.x + 4 + index * 1.6,
+      y: TOPOLOGY.dataset.position.y - 3 - index * 0.6,
+      z: TOPOLOGY.dataset.position.z + 2
+    };
     nodes.push({
       id: 'DESTINATION:' + destination,
       label: destination,
@@ -226,7 +225,11 @@ export function buildDatasetSchedulingGraph(inspection) {
       status: blocked ? 'blocked' : 'online',
       color: blocked ? COLORS.blocked : COLORS.ga,
       size: 0.6,
-      position: { x: -4 + (index % 2) * 2.5, y: 6 - index * 0.8, z: 20 + Math.floor(index / 2) * 2 },
+      position: {
+        x: TOPOLOGY.dataset.position.x + 3.2 + (index % 2) * 1.6,
+        y: TOPOLOGY.dataset.position.y + 4 - index * 0.55,
+        z: TOPOLOGY.dataset.position.z + 1.5 + Math.floor(index / 2) * 1.1
+      },
       meta: {
         kicker: 'FILE-LEVEL ALLOCATION DECISION',
         sections: [{
@@ -273,7 +276,11 @@ export function buildDatasetSchedulingGraph(inspection) {
         status: candidate.eligible ? 'online' : 'blocked',
         color: candidate.eligible ? COLORS.resource : COLORS.blocked,
         size: 0.5,
-        position: { x: 6 + index * 3.5, y: -6 - Math.floor(index / 4) * 3, z: 24 + (index % 2) * 2 },
+        position: {
+          x: TOPOLOGY.dataset.position.x + 2.5 + (index % 4) * 1.5,
+          y: TOPOLOGY.dataset.position.y - 2.5 - Math.floor(index / 4) * 1.4,
+          z: TOPOLOGY.dataset.position.z + 2.5 + (index % 2) * 1.1
+        },
         meta: {
           kicker: candidate.eligible ? 'ELIGIBLE GA CANDIDATE' : 'INELIGIBLE GA CANDIDATE',
           sections: [{

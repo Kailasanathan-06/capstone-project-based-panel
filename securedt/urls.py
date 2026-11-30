@@ -11,6 +11,7 @@ from django.contrib.auth import views as auth_views
 
 from . import views
 from datasets import views_pages as page_views
+from datasets import views_storage as storage_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -30,6 +31,8 @@ urlpatterns = [
     path('reports/<str:report_id>/', page_views.report_detail_view, name='report_detail'),
     path('reports/<str:report_id>/csv/', page_views.report_download_csv_view, name='report_download_csv'),
     path('tasks/', page_views.task_history_view, name='task_history'),
+    path('dataset-library/', storage_views.dataset_library_view, name='dataset_library'),
+    path('storage-explorer/', storage_views.storage_explorer_view, name='storage_explorer'),
 
     # Core Application APIs
     path('api/app/dashboard-stats/', page_views.dashboard_api, name='api_dashboard_stats'),
@@ -58,6 +61,13 @@ urlpatterns = [
     path('api/cloud/', include('cloud.urls')),
     path('api/digital-twin/', include('digital_twin.urls')),
     path('api/analytics/', include('analytics.urls')),
+    path('api/datasets/', include('datasets.urls_storage')),
+    path('api/storage/tiers/', storage_views.storage_overview_api, name='api_storage_tiers'),
+    path('api/storage/tiers/<str:tier>/tree/', storage_views.storage_tier_tree_api, name='api_storage_tier_tree'),
+    path('api/storage/files/<str:file_id>/preview/', storage_views.storage_file_preview_api, name='api_storage_file_preview'),
+    path('api/storage/files/<str:file_id>/download/', storage_views.storage_file_download_api, name='api_storage_file_download'),
+    path('api/storage/files/<str:file_id>/open/', storage_views.storage_file_open_api, name='api_storage_file_open'),
+    path('api/digital-twin/storage/', storage_views.digital_twin_storage_api, name='api_digital_twin_storage'),
     path('datasets/app/', include('datasets.urls')),
     path('api/datasets/', include('datasets.urls')),
     path('medical-datasets/', include('datasets.urls')),

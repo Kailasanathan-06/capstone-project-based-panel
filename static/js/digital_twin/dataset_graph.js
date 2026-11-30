@@ -1,4 +1,5 @@
 import { display, escapeHtml, formatBytes } from './api_client.js';
+import { TOPOLOGY } from './topology.js';
 
 const NODE_COLORS = {
   root: 0x34d399,
@@ -37,7 +38,7 @@ export function buildDatasetGraph(inspection, collapsed) {
     depthIndexes[depth] = index + 1;
     var count = Math.max(1, depthCounts[depth]);
     var angle = depth === 0 ? 0 : (index / count) * Math.PI * 2;
-    var radius = depth * 4.6;
+    var radius = Math.min(depth * 2.7, 8);
     var color = NODE_COLORS[node.type] || 0x38bdf8;
     if (node.type === 'file' && node.privacy_policy === 'UNASSIGNED') color = 0xfb7185;
     return {
@@ -49,9 +50,9 @@ export function buildDatasetGraph(inspection, collapsed) {
       color: color,
       size: node.type === 'root' ? 1.1 : depth > 2 ? 0.55 : 0.75,
       position: {
-        x: -18 + Math.cos(angle) * radius,
-        y: -8 - depth * 0.45 + (index % 2) * 0.5,
-        z: 24 + Math.sin(angle) * radius
+        x: TOPOLOGY.dataset.position.x + Math.cos(angle) * radius,
+        y: TOPOLOGY.dataset.position.y + 2.5 - depth * 0.3 + (index % 2) * 0.4,
+        z: TOPOLOGY.dataset.position.z + Math.sin(angle) * radius
       },
       meta: {
         kicker: 'DATASET NODE',

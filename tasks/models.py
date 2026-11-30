@@ -61,6 +61,13 @@ class Task(models.Model):
         choices=PRIVACY_POLICY_CHOICES,
     )
     status = models.CharField("Status", max_length=20, default="PENDING", choices=STATUS_CHOICES)
+    dataset = models.ForeignKey(
+        "datasets.ManagedDataset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tasks",
+    )
     assigned_mec = models.ForeignKey(
         "mec_manager.MECAgent",
         on_delete=models.SET_NULL,

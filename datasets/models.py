@@ -6,6 +6,7 @@ datasets live on local disk (datasets/) and optionally in Google Drive;
 the Google Drive file id is stored here for retrieval.
 """
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -429,3 +430,265 @@ class DatasetAnalysisReport(models.Model):
 
     def __str__(self):
         return f"{self.report_id} - {self.title}"
+
+
+class DatasetLibraryEntry(models.Model):
+    """Verified public dataset entry shown on the Dataset Library page."""
+
+    DISTRIBUTION_CHOICES = [
+        ("PACKAGE", "Verified sample package"),
+        ("SOURCE_LINK", "Official source link only"),
+    ]
+
+    slug = models.SlugField("Slug", max_length=80, unique=True)
+    name = models.CharField("Name", max_length=200)
+    category = models.CharField("Category", max_length=80)
+    description = models.TextField("Description", blank=True)
+    source_name = models.CharField("Source", max_length=200)
+    source_url = models.URLField("Official Source URL", max_length=500)
+    license_name = models.CharField("License / Usage Conditions", max_length=200)
+    license_url = models.URLField("License URL", max_length=500, blank=True)
+    usage_conditions = models.TextField("Usage Conditions", blank=True)
+    file_formats = models.CharField("File Formats", max_length=200, blank=True)
+    approximate_size_bytes = models.BigIntegerField("Approximate Size (bytes)", default=0)
+    file_count = models.IntegerField("File Count", default=0)
+    package_filename = models.CharField("Package File Name", max_length=200, blank=True)
+    distribution_mode = models.CharField("Distribution Mode", max_length=20, choices=DISTRIBUTION_CHOICES, default="PACKAGE")
+    download_url = models.URLField("Direct Download URL", max_length=500, blank=True)
+    suggested_partitions_json = models.TextField("Suggested Partitions JSON", blank=True)
+    verified_on = models.DateField("Verified On", null=True, blank=True)
+    is_active = models.BooleanField("Active", default=True)
+
+    class Meta:
+        verbose_name = "Dataset Library Entry"
+        verbose_name_plural = "Dataset Library Entries"
+        ordering = ["slug"]
+
+    def __str__(self):
+        return f"{self.slug}: {self.name}"
+
+
+class ManagedDataset(models.Model):
+    """One uploaded or library-imported ZIP managed by the three-tier storage service."""
+
+    SOURCE_CHOICES = [("LIBRARY", "Dataset Library"), ("CUSTOM", "Custom Upload")]
+    STATUS_CHOICES = [
+        ("PROCESSING", "Processing"),
+        ("AVAILABLE", "Available"),
+        ("PARTIAL", "Partially Stored"),
+        ("FAILED", "Failed"),
+    ]
+
+    dataset_id = models.CharField("Dataset ID", max_length=100, unique=True)
+    name = models.CharField("Name", max_length=200)
+    source_type = models.CharField("Source Type", max_length=20, choices=SOURCE_CHOICES, default="CUSTOM")
+    library_entry = models.ForeignKey(
+        DatasetLibraryEntry, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_datasets"
+    )
+    upload = models.ForeignKey(
+        DatasetUpload, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_datasets"
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_datasets"
+    )
+    original_zip_name = models.CharField("Original ZIP Name", max_length=255)
+    original_zip_path = models.CharField("Stored ZIP Path (relative)", max_length=500, blank=True)
+    original_zip_sha256 = models.CharField("Original ZIP SHA-256", max_length=64, blank=True)
+    manifest_json = models.TextField("Validated Manifest JSON", blank=True)
+    source_url = models.CharField("Source URL", max_length=500, blank=True)
+    license_name = models.CharField("License / Usage", max_length=200, blank=True)
+    privacy_policy = models.CharField("Privacy Policy", max_length=30, default="CLOUD_ALLOWED")
+    total_files = models.IntegerField("Total Files", default=0)
+    stored_files = models.IntegerField("Stored Files", default=0)
+    total_bytes = models.BigIntegerField("Total Bytes", default=0)
+    status = models.CharField("Status", max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    error_message = models.TextField("Error Message", blank=True)
+    created_at = models.DateTimeField("Created At", default=timezone.now)
+    updated_at = models.DateTimeField("Updated At", auto_now=True)
+
+    class Meta:
+        verbose_name = "Managed Dataset"
+        verbose_name_plural = "Managed Datasets"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.dataset_id} - {self.name} [{self.status}]"
+
+
+class ManagedDatasetPartition(models.Model):
+    """Logical file group used for size-aware, folder-based allocation."""
+
+    partition_id = models.CharField("Partition ID", max_length=100, unique=True)
+    dataset = models.ForeignKey(ManagedDataset, on_delete=models.CASCADE, related_name="partitions")
+    name = models.CharField("Name", max_length=200)
+    suggested_destination = models.CharField("Suggested Destination", max_length=30, default="AUTO")
+    privacy_policy = models.CharField("Privacy Policy", max_length=30, default="CLOUD_ALLOWED")
+    file_count = models.IntegerField("File Count", default=0)
+    total_bytes = models.BigIntegerField("Total Bytes", default=0)
+    allocation_config_json = models.TextField("Allocation Config JSON", blank=True)
+    created_at = models.DateTimeField("Created At", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Managed Dataset Partition"
+        verbose_name_plural = "Managed Dataset Partitions"
+        ordering = ["partition_id"]
+
+    def __str__(self):
+        return f"{self.partition_id} ({self.dataset.dataset_id})"
+
+
+class ManagedDatasetFile(models.Model):
+    """Inventory record for one safe file extracted from an uploaded ZIP."""
+
+    file_id = models.CharField("File ID", max_length=100, unique=True)
+    dataset = models.ForeignKey(ManagedDataset, on_delete=models.CASCADE, related_name="files")
+    partition = models.ForeignKey(
+        ManagedDatasetPartition, null=True, blank=True, on_delete=models.SET_NULL, related_name="files"
+    )
+    relative_path = models.CharField("Relative Path", max_length=500)
+    original_filename = models.CharField("Original Filename", max_length=255)
+    file_format = models.CharField("Format", max_length=30, blank=True)
+    detected_category = models.CharField("Detected Category", max_length=100, blank=True)
+    size_bytes = models.BigIntegerField("Size (bytes)", default=0)
+    sha256_checksum = models.CharField("SHA-256 Checksum", max_length=64, blank=True)
+    privacy_policy = models.CharField("Privacy Policy", max_length=30, default="CLOUD_ALLOWED")
+    is_metadata = models.BooleanField("Metadata File", default=False)
+    validation_status = models.CharField("Validation Status", max_length=30, default="VALIDATED")
+    created_at = models.DateTimeField("Created At", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Managed Dataset File"
+        verbose_name_plural = "Managed Dataset Files"
+        ordering = ["dataset", "relative_path"]
+        constraints = [
+            models.UniqueConstraint(fields=["dataset", "relative_path"], name="uniq_managed_dataset_relative_path"),
+        ]
+
+    def __str__(self):
+        return f"{self.file_id}: {self.relative_path}"
+
+
+class StoragePlacement(models.Model):
+    """Actual physical placement of one dataset file in one configured storage tier."""
+
+    STATUS_CHOICES = [
+        ("PROPOSED", "Proposed"),
+        ("STORED", "Successfully Stored"),
+        ("FAILED", "Failed"),
+        ("BLOCKED", "Blocked by Policy"),
+        ("MISSING", "Missing from Storage"),
+    ]
+
+    placement_id = models.CharField("Placement ID", max_length=100, unique=True)
+    dataset = models.ForeignKey(ManagedDataset, on_delete=models.CASCADE, related_name="placements")
+    file = models.ForeignKey(ManagedDatasetFile, on_delete=models.CASCADE, related_name="placements")
+    partition = models.ForeignKey(
+        ManagedDatasetPartition, null=True, blank=True, on_delete=models.SET_NULL, related_name="placements"
+    )
+    destination = models.ForeignKey(
+        StorageDestination, on_delete=models.CASCADE, related_name="managed_placements"
+    )
+    replica = models.ForeignKey(
+        DatasetStorageReplica, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_placements"
+    )
+    proposed_destination = models.CharField("Proposed Destination", max_length=30)
+    relative_key = models.CharField("Relative Storage Key", max_length=500)
+    actual_path = models.CharField("Actual Path (relative to storage root)", max_length=500, blank=True)
+    actual_size_bytes = models.BigIntegerField("Actual Size (bytes)", default=0)
+    sha256_checksum = models.CharField("SHA-256 Checksum", max_length=64, blank=True)
+    status = models.CharField("Status", max_length=20, choices=STATUS_CHOICES, default="PROPOSED")
+    validation_status = models.CharField("Validation Status", max_length=30, default="PENDING")
+    validation_detail = models.TextField("Validation Detail", blank=True)
+    placed_at = models.DateTimeField("Placed At", null=True, blank=True)
+    updated_at = models.DateTimeField("Updated At", auto_now=True)
+
+    class Meta:
+        verbose_name = "Storage Placement"
+        verbose_name_plural = "Storage Placements"
+        ordering = ["dataset", "relative_key"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["dataset", "file", "destination"], name="uniq_file_destination_placement"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.placement_id}: {self.file.relative_path} -> {self.destination_id} [{self.status}]"
+
+
+class FileTransferRecord(models.Model):
+    """Audit trail for a physical file transfer between storage tiers."""
+
+    transfer_id = models.CharField("Transfer ID", max_length=100, unique=True)
+    dataset = models.ForeignKey(ManagedDataset, on_delete=models.CASCADE, related_name="transfers")
+    placement = models.ForeignKey(
+        StoragePlacement, null=True, blank=True, on_delete=models.SET_NULL, related_name="transfers"
+    )
+    file = models.ForeignKey(
+        ManagedDatasetFile, null=True, blank=True, on_delete=models.SET_NULL, related_name="transfers"
+    )
+    source_tier = models.CharField("Source Tier", max_length=30, default="UPLOAD_STAGING")
+    destination_tier = models.CharField("Destination Tier", max_length=30)
+    bytes_transferred = models.BigIntegerField("Bytes Transferred", default=0)
+    status = models.CharField("Status", max_length=30, default="PENDING")
+    detail = models.TextField("Detail", blank=True)
+    started_at = models.DateTimeField("Started At", default=timezone.now)
+    completed_at = models.DateTimeField("Completed At", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "File Transfer Record"
+        verbose_name_plural = "File Transfer Records"
+        ordering = ["-started_at"]
+
+    def __str__(self):
+        return f"{self.transfer_id}: {self.source_tier} -> {self.destination_tier} [{self.status}]"
+
+
+class DatasetExportRecord(models.Model):
+    """Result of a verified complete-dataset ZIP reconstruction."""
+
+    export_id = models.CharField("Export ID", max_length=100, unique=True)
+    dataset = models.ForeignKey(ManagedDataset, on_delete=models.CASCADE, related_name="exports")
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="dataset_exports"
+    )
+    status = models.CharField("Status", max_length=20, default="PENDING")
+    relative_path = models.CharField("Export Path (relative)", max_length=500, blank=True)
+    size_bytes = models.BigIntegerField("Size (bytes)", default=0)
+    sha256_checksum = models.CharField("SHA-256 Checksum", max_length=64, blank=True)
+    missing_files_json = models.TextField("Missing Files JSON", blank=True)
+    error_message = models.TextField("Error Message", blank=True)
+    created_at = models.DateTimeField("Created At", default=timezone.now)
+    completed_at = models.DateTimeField("Completed At", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Dataset Export Record"
+        verbose_name_plural = "Dataset Export Records"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.export_id} - {self.dataset_id} [{self.status}]"
+
+
+class DatasetAccessLog(models.Model):
+    """Authentication-aware audit log for preview, download, and export actions."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="dataset_access_logs"
+    )
+    dataset = models.ForeignKey(
+        ManagedDataset, null=True, blank=True, on_delete=models.SET_NULL, related_name="access_logs"
+    )
+    action = models.CharField("Action", max_length=50)
+    detail = models.TextField("Detail", blank=True)
+    ip_address = models.CharField("IP Address", max_length=50, blank=True)
+    success = models.BooleanField("Success", default=True)
+    timestamp = models.DateTimeField("Timestamp", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Dataset Access Log"
+        verbose_name_plural = "Dataset Access Logs"
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"{self.action} - {self.dataset_id or '-'} - {self.timestamp:%Y-%m-%d %H:%M}"

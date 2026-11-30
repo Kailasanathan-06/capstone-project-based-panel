@@ -1,4 +1,5 @@
 import { display, formatBytes } from './api_client.js';
+import { TOPOLOGY, positionForId } from './topology.js';
 
 const COLORS = {
   root: 0x38bdf8,
@@ -23,7 +24,7 @@ export function buildAllocationGraph(inspection) {
     status: 'online',
     color: COLORS.root,
     size: 1.05,
-    position: { x: -18, y: -8, z: 24 },
+    position: Object.assign({}, TOPOLOGY.dataset.position),
     meta: {
       kicker: 'DATASET SOURCE',
       sections: [{
@@ -59,9 +60,9 @@ export function buildAllocationGraph(inspection) {
       color: blocked ? COLORS.blocked : COLORS.partition,
       size: 0.8,
       position: {
-        x: -4 + (slot - 0.5) * 3,
-        y: 4 - index * 0.9,
-        z: 20 + (index % 3) * 2.4
+        x: TOPOLOGY.dataset.position.x + 4 + (slot - 0.5) * 2,
+        y: TOPOLOGY.dataset.position.y + 4 - index * 0.6,
+        z: TOPOLOGY.dataset.position.z + (index % 3) * 1.4
       },
       meta: {
         kicker: 'ALLOCATION PARTITION',
@@ -88,14 +89,13 @@ export function buildAllocationGraph(inspection) {
     }
   });
 
-  var destinationZones = {
-    LOCAL_STORAGE: { x: -36, y: -3, z: 10 },
-    MEC_STORAGE: { x: 30, y: -2, z: 8 },
-    CLOUD_STORAGE: { x: 0, y: 18, z: 42 }
-  };
   Object.keys(tiers).forEach(function (destinationId, index) {
     var tier = tiers[destinationId] || {};
-    var zone = destinationZones[destinationId] || { x: 12 + index * 6, y: 2 - index * 3, z: 16 };
+    var zone = positionForId(destinationId) || {
+      x: TOPOLOGY.central.position.x + 4 + index * 2,
+      y: TOPOLOGY.central.position.y + 2 - index,
+      z: TOPOLOGY.central.position.z + 3
+    };
     nodes.push({
       id: destinationId,
       label: tier.is_emulator ? 'CLOUD EMULATOR' : display(tier.name, destinationId),
@@ -122,6 +122,7 @@ export function buildAllocationGraph(inspection) {
         }]
       }
     });
+    links.push({ from: rootId, to: destinationId, color: tier.is_emulator ? COLORS.emulator : COLORS.storage, opacity: 0.35, label: 'Configured storage destination' });
   });
 
   nodes.push({
@@ -132,7 +133,7 @@ export function buildAllocationGraph(inspection) {
     status: 'blocked',
     color: COLORS.blocked,
     size: 0.9,
-    position: { x: 12, y: -14, z: 24 },
+    position: { x: TOPOLOGY.dataset.position.x + 6, y: TOPOLOGY.dataset.position.y - 4, z: TOPOLOGY.dataset.position.z + 2 },
     meta: {
       kicker: 'POLICY ENFORCEMENT',
       sections: [{

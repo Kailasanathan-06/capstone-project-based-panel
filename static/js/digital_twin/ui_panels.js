@@ -1,4 +1,5 @@
 import { display, escapeHtml, formatBytes } from './api_client.js';
+import { TOPOLOGY, positionForId } from './topology.js';
 
 const STAGE_TITLES = {
   upload: 'Upload',
@@ -130,7 +131,11 @@ export function buildTransferGraph(data) {
       status: 'online',
       color: 0xa78bfa,
       size: 0.8,
-      position: { x: -10, y: 3 - index * 1.1, z: 0 },
+      position: {
+        x: TOPOLOGY.dataset.position.x + 1 + index * 0.8,
+        y: TOPOLOGY.dataset.position.y + 2.4 - index * 0.6,
+        z: TOPOLOGY.dataset.position.z + 1.2
+      },
       meta: { kicker: 'TRANSFER SOURCE', sections: [{ title: 'Source', rows: [['Source', source]] }] }
     });
   });
@@ -144,7 +149,14 @@ export function buildTransferGraph(data) {
       status: 'online',
       color: 0x22d3ee,
       size: 0.8,
-      position: { x: 10, y: 3 - index * 1.1, z: 0 },
+      position: (function () {
+        var zone = positionForId(destination) || {
+          x: TOPOLOGY.central.position.x + 3 + index * 0.8,
+          y: TOPOLOGY.central.position.y + 2 - index * 0.5,
+          z: TOPOLOGY.central.position.z + 2
+        };
+        return { x: zone.x, y: zone.y, z: zone.z };
+      })(),
       meta: { kicker: 'TRANSFER DESTINATION', sections: [{ title: 'Destination', rows: [['Destination', destination]] }] }
     });
   });
@@ -163,7 +175,11 @@ export function buildTransferGraph(data) {
       status: blocked || failed ? 'blocked' : 'online',
       color: color,
       size: 0.6,
-      position: { x: 0, y: 4 - index * 0.8, z: 0 },
+      position: {
+        x: TOPOLOGY.central.position.x + 1.2 + (index % 3) * 0.9,
+        y: TOPOLOGY.central.position.y + 2.6 - index * 0.5,
+        z: TOPOLOGY.central.position.z + 1.6
+      },
       meta: {
         kicker: 'PERSISTED TRANSFER',
         sections: [{
@@ -183,8 +199,11 @@ export function buildTransferGraph(data) {
     });
     var sourceId = 'SOURCE:' + display(transfer.source, 'SOURCE NOT RECORDED');
     var destinationId = 'DEST:' + display(transfer.destination, 'UNKNOWN');
-    if (nodes.some(function (node) { return node.id === sourceId; })) links.push({ from: sourceId, to: id, color: color, opacity: 0.5 });
-    if (nodes.some(function (node) { return node.id === destinationId; })) links.push({ from: id, to: destinationId, color: color, opacity: 0.5 });
+    var hasSource = nodes.some(function (node) { return node.id === sourceId; });
+    var hasDestination = nodes.some(function (node) { return node.id === destinationId; });
+    if (hasSource) links.push({ from: sourceId, to: id, color: color, opacity: 0.5 });
+    if (hasDestination) links.push({ from: id, to: destinationId, color: color, opacity: 0.5 });
+    if (hasSource && hasDestination) links.push({ from: sourceId, to: destinationId, color: color, opacity: 0.35, label: 'Recorded transfer path' });
   });
 
   return { nodes: nodes, links: links };

@@ -1,4 +1,5 @@
 import { display, formatBytes } from './api_client.js';
+import { TOPOLOGY, positionForId, mecDevicePosition, clientPosition, buildEdges } from './topology.js';
 
 const COLORS = {
   central: 0x38bdf8,
@@ -23,6 +24,7 @@ function section(title, rows) {
 export function buildNetwork(data) {
   var nodes = [];
   var links = [];
+  var edges = [];
   var server = data.server || {};
   var resources = data.resources || [];
   var mecDevices = data.mec_devices || [];
@@ -30,13 +32,6 @@ export function buildNetwork(data) {
   var clients = data.client_devices || [];
   var details = data.device_details || {};
   var mecCount = Math.max(mecDevices.length, 1);
-  var radius = Math.max(8, mecCount * 1.9);
-  var zone = {
-    local: { x: -36, y: -3, z: 10 },
-    mecStorage: { x: 30, y: -2, z: 8 },
-    cloud: { x: 0, y: 18, z: 42 },
-    attacker: { x: 0, y: 5, z: -48 }
-  };
 
   var serverDetail = details.CENTRAL || {};
   nodes.push({
@@ -47,7 +42,7 @@ export function buildNetwork(data) {
     status: display(server.status, 'ONLINE').toLowerCase(),
     color: COLORS.central,
     size: 1.15,
-    position: { x: 0, y: 0, z: 0 },
+    position: Object.assign({}, TOPOLOGY.central.position),
     meta: {
       kicker: 'CONTROL PLANE',
       sections: [
@@ -125,15 +120,15 @@ export function buildNetwork(data) {
     };
   }
 
-  var localNode = storageNode(local, 'LOCAL', 'LOCAL STORAGE', zone.local.x, zone.local.y, zone.local.z, COLORS.storage);
-  var mecStorageNode = storageNode(mecStorage, 'MEC_STORAGE', 'MEC STORAGE', zone.mecStorage.x, zone.mecStorage.y, zone.mecStorage.z, COLORS.mec);
-  var cloudNode = storageNode(cloud, 'CLOUD', cloud && cloud.is_emulator ? 'CLOUD EMULATOR' : 'CLOUD STORAGE', zone.cloud.x, zone.cloud.y, zone.cloud.z, COLORS.cloud);
+  var localPosition = positionForId('LOCAL');
+  var mecPosition = positionForId('MEC_STORAGE');
+  var cloudPosition = positionForId('CLOUD');
+  var localNode = storageNode(local, 'LOCAL', 'LOCAL STORAGE', localPosition.x, localPosition.y, localPosition.z, COLORS.storage);
+  var mecStorageNode = storageNode(mecStorage, 'MEC_STORAGE', 'MEC STORAGE', mecPosition.x, mecPosition.y, mecPosition.z, COLORS.mec);
+  var cloudNode = storageNode(cloud, 'CLOUD', cloud && cloud.is_emulator ? 'CLOUD EMULATOR' : 'CLOUD STORAGE', cloudPosition.x, cloudPosition.y, cloudPosition.z, COLORS.cloud);
   [localNode, mecStorageNode, cloudNode].forEach(function (node) { if (node) nodes.push(node); });
 
-  var mecColumns = Math.max(1, Math.ceil(Math.sqrt(mecCount)));
   mecDevices.forEach(function (device, index) {
-    var column = index % mecColumns;
-    var row = Math.floor(index / mecColumns);
     var detail = details[device.device_id] || {};
     var online = device.connection_state === 'CONNECTED';
     nodes.push({
@@ -144,11 +139,7 @@ export function buildNetwork(data) {
       status: online ? 'online' : 'offline',
       color: statusColor(online, COLORS.mec),
       size: 0.9,
-      position: {
-        x: 24 + column * 8,
-        y: 1 + row * 4,
-        z: 4 + row * 9
-      },
+      position: mecDevicePosition(index, mecDevices.length),
       meta: {
         kicker: 'MEC RESOURCE',
         sections: [
@@ -183,9 +174,7 @@ export function buildNetwork(data) {
   clients.forEach(function (client, index) {
     var assigned = client.assigned_mec || null;
     var anchor = assigned ? nodes.find(function (node) { return node.id === assigned; }) : null;
-    var position = anchor
-      ? { x: anchor.position.x + 1.8, y: anchor.position.y - 1.8, z: anchor.position.z + 1.8 }
-      : { x: (index - (clients.length - 1) / 2) * 2.6, y: -3.6, z: 6.5 };
+    var position = clientPosition(index, clients.length, anchor && anchor.position);
     nodes.push({
       id: client.client_id,
       label: client.client_id,
@@ -212,13 +201,25 @@ export function buildNetwork(data) {
         ]
       }
     });
-    links.push({
+    edges.push({
       from: 'CENTRAL',
       to: client.client_id,
       color: COLORS.link,
-      opacity: 0.7,
-      label: assigned ? 'Assigned MEC link' : 'Device connection; MEC assignment not recorded'
+      opacity: 0.6,
+      label: assigned ? 'Device connection recorded' : 'Device connection; MEC assignment not recorded',
+      status: 'normal'
     });
+    if (assigned) {
+      edges.push({
+        from: client.client_id,
+        to: assigned,
+        color: COLORS.device,
+        opacity: 0.55,
+        label: 'Assigned MEC link',
+        status: 'normal',
+        curve: 0.4
+      });
+    }
   });
 
   resources.filter(function (resource) {
@@ -232,7 +233,7 @@ export function buildNetwork(data) {
       status: resource.is_online ? 'online' : 'offline',
       color: statusColor(resource.is_online, COLORS.mec),
       size: 0.9,
-      position: { x: 24 + (index % 3) * 8, y: 1 + Math.floor(index / 3) * 4, z: 4 + Math.floor(index / 3) * 9 },
+      position: mecDevicePosition(index, resources.length),
       meta: {
         kicker: 'RESOURCE SNAPSHOT',
         sections: [
@@ -251,7 +252,7 @@ export function buildNetwork(data) {
     status: 'simulated',
     color: COLORS.attacker,
     size: 1,
-    position: { x: zone.attacker.x, y: zone.attacker.y, z: zone.attacker.z },
+    position: Object.assign({}, TOPOLOGY.attacker.position),
     meta: {
       kicker: 'EXTERNAL THREAT SIMULATOR',
       sections: [
@@ -271,22 +272,33 @@ export function buildNetwork(data) {
     }
   });
 
-  function link(from, to, color, opacity, label) {
-    if (nodes.some(function (node) { return node.id === from; }) && nodes.some(function (node) { return node.id === to; })) {
-      links.push({ from: from, to: to, color: color || COLORS.link, opacity: opacity || 0.65, label: label });
-    }
+  function nodeStatus(id) {
+    var node = nodes.find(function (item) { return item.id === id; });
+    return node ? node.status : 'offline';
   }
 
-  link('CENTRAL', 'LOCAL', COLORS.link, 0.8, 'Control plane to local storage');
-  link('CENTRAL', 'MEC_STORAGE', COLORS.link, 0.8, 'Control plane to MEC storage');
-  link('CENTRAL', 'CLOUD', COLORS.link, 0.8, 'Control plane to cloud emulator');
-  mecDevices.forEach(function (device) {
-    link('CENTRAL', device.device_id, COLORS.link, 0.6, 'MEC registration');
-    link(device.device_id, 'MEC_STORAGE', COLORS.mec, 0.45, 'Shared MEC tier');
-  });
-  link('CENTRAL', 'ATTACKER', COLORS.threat, 0.35, 'Simulated threat vector');
+  function statusEdge(from, to, healthyColor, healthyLabel) {
+    var status = nodeStatus(from) === 'offline' || nodeStatus(to) === 'offline' ? 'offline' : 'healthy';
+    edges.push({
+      from: from,
+      to: to,
+      color: status === 'offline' ? COLORS.offline : healthyColor,
+      opacity: status === 'offline' ? 0.35 : 0.65,
+      label: status === 'offline' ? 'OFFLINE — REGISTERED PATH ONLY' : healthyLabel,
+      status: status
+    });
+  }
 
-  return { nodes: nodes, links: links };
+  edges.push({ from: 'CENTRAL', to: 'LOCAL', color: COLORS.link, opacity: 0.8, label: 'Control plane to local storage', status: 'healthy' });
+  edges.push({ from: 'CENTRAL', to: 'MEC_STORAGE', color: COLORS.link, opacity: 0.8, label: 'Control plane to MEC storage', status: 'healthy' });
+  edges.push({ from: 'CENTRAL', to: 'CLOUD', color: COLORS.link, opacity: 0.8, label: 'Control plane to cloud emulator', status: 'healthy' });
+
+  nodes.filter(function (node) { return node.type === 'mec'; }).forEach(function (node) {
+    statusEdge('CENTRAL', node.id, COLORS.link, 'MEC registration');
+    statusEdge(node.id, 'MEC_STORAGE', COLORS.mec, 'Shared MEC tier');
+  });
+
+  return { nodes: nodes, links: buildEdges(nodes, edges) };
 }
 
 export function storageTargets(data) {

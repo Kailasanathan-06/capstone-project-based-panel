@@ -432,6 +432,85 @@ class RedesignWorkflowTests(TestCase):
         ]:
             self.assertIn(marker, source)
 
+    def test_digital_twin_topology_connections_and_camera_focus_are_centralized(self):
+        module_dir = Path(settings.BASE_DIR) / 'static' / 'js' / 'digital_twin'
+        template_path = Path(settings.BASE_DIR) / 'templates' / 'digital_twin.html'
+        source = '\n'.join(
+            path.read_text(encoding='utf-8') for path in sorted(module_dir.glob('*.js'))
+        )
+        template = template_path.read_text(encoding='utf-8')
+
+        topology = source
+        scene_source = source
+        for marker in [
+            'export const TOPOLOGY = {',
+            'preferredLinkLength: 16',
+            'SIMULATED_ATTACKER: TOPOLOGY.attacker.position',
+            'export function positionForTarget',
+            'export function canonicalPosition',
+            'export function buildEdges',
+            'export function validateTopology',
+            'var key = edge.key || edgeKey(edge.from, edge.to);',
+            'if (seen.has(key)) return;',
+        ]:
+            self.assertIn(marker, topology)
+
+        for marker in [
+            "import { TOPOLOGY, canonicalPosition, buildEdges, validateTopology } from './topology.js';",
+            'getWorldPosition(start)',
+            'refreshLinks()',
+            'setNodePosition(id, position)',
+            'var layoutLinks = buildEdges(this.currentNodes, links || []);',
+            'validateTopology(this.currentNodes, layoutLinks);',
+            'link.path.forEach',
+            'options.route',
+            'fitNetwork()',
+            'focusKnown(id)',
+        ]:
+            self.assertIn(marker, scene_source)
+
+        for marker in [
+            "'Assigned MEC link'",
+            "'OFFLINE — REGISTERED PATH ONLY'",
+            'buildEdges(nodes, edges)',
+            'mecDevicePosition(index, mecDevices.length)',
+            'clientPosition(index, clients.length, anchor && anchor.position)',
+        ]:
+            self.assertIn(marker, source)
+        self.assertNotIn("edges.push({ from: 'CENTRAL', to: 'ATTACKER'", source)
+        self.assertNotIn("links.push({ from: 'SIMULATED_ATTACKER', to: 'SECURITY_CORE'", source)
+
+        for marker in [
+            'positionForId(destination)',
+            'Recorded transfer path',
+            'positionForTarget(targetId, data)',
+            "forcedTargetId || after.resource_id || before.resource_id",
+            "'ATTACK_TARGET', to: 'QUARANTINED:' + targetId",
+            'refreshNetworkState()',
+            'moveNode(id, position)',
+            'window.setInterval(function () { self.refreshNetworkState(); }, 20000);',
+        ]:
+            self.assertIn(marker, source)
+
+        for button_id in [
+            'dtw-fit-network',
+            'dtw-focus-central',
+            'dtw-focus-local',
+            'dtw-focus-mec',
+            'dtw-focus-cloud',
+            'dtw-focus-attacker',
+        ]:
+            self.assertIn('id="' + button_id + '"', template)
+            self.assertIn("'dtw-" + button_id[len('dtw-'):] + "'", source)
+
+        for stale_position in [
+            'x: -18, y: -8, z: 24',
+            'radius = depth * 4.6',
+            'x: -10, y: 3 - index * 1.1, z: 0',
+            'x: 10, y: 3 - index * 1.1, z: 0',
+        ]:
+            self.assertNotIn(stale_position, source)
+
     def test_workflow_starts_with_dataset_selection_and_labeled_timeline(self):
         workflow_path = Path(settings.BASE_DIR) / 'static' / 'js' / 'digital_twin' / 'workflow.js'
         template_path = Path(settings.BASE_DIR) / 'templates' / 'digital_twin.html'

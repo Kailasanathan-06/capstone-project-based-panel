@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Three-Tier Storage Explorer - SecureDT{% endblock %}
+{% block page_crumb %}Three-Tier Storage Explorer{% endblock %}
+{% block body_page %}storage-explorer{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/datasets_workspace.css' %}?v=20261129-v1">
+{% endblock %}
+
+{% block content %}
+<div class="ds-page-header">
+  <div>
+    <h1>Three-Tier Storage Explorer</h1>
+    <p>Browse the real files stored by the Local, MEC, and Cloud backends. All three columns are rendered from the same MySQL placement records and physical storage roots used by the Digital Twin.</p>
+    <div class="ds-badge-row">
+      <span class="ds-badge green">REAL FILE TREE</span>
+      <span class="ds-badge amber">CLOUD = LOCAL EMULATOR</span>
+      <span class="ds-badge slate">MEC LIVE ONLY WITH APPROVED AGENT</span>
+      <span class="ds-badge">AUTHENTICATED ACCESS</span>
+    </div>
+  </div>
+  <a href="{% url 'digital_twin' %}" class="ds-btn">Back to Digital Twin</a>
+</div>
+
+<div class="ds-toolbar">
+  <div class="ds-field" style="flex:2">
+    <label for="ds-dataset-select">Selected dataset</label>
+    <select id="ds-dataset-select"><option value="">No dataset selected</option></select>
+  </div>
+  <div class="ds-field" style="flex:2">
+    <label for="ds-upload-file">Upload custom dataset ZIP</label>
+    <input id="ds-upload-file" type="file" accept=".zip,application/zip">
+  </div>
+  <button class="ds-btn primary" type="button" id="ds-upload-btn" style="margin-top:18px">Upload and distribute</button>
+  <button class="ds-btn" type="button" id="ds-refresh-btn" style="margin-top:18px">Refresh inventory</button>
+  <div class="ds-results-meta" id="ds-explorer-meta">Loading storage...</div>
+</div>
+
+<div class="ds-notice" id="ds-upload-status">Uploads are validated for traversal, ZIP bombs, unsafe extensions, and size limits before any file is written to a storage tier.</div>
+
+<div id="ds-dataset-summary" class="ds-panel" style="display:none">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+    <div>
+      <h3 id="ds-summary-title">Dataset</h3>
+      <div class="ds-kv" id="ds-summary-kv"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <button class="ds-btn" type="button" id="ds-export-btn">Export Complete Dataset ZIP</button>
+      <button class="ds-btn" type="button" id="ds-manifest-btn">Download manifest</button>
+      <button class="ds-btn" type="button" id="ds-original-btn">Download original ZIP</button>
+      <a class="ds-btn" href="{% url 'dataset_library' %}">Dataset Library</a>
+    </div>
+  </div>
+  <div id="ds-export-result" style="margin-top:12px"></div>
+</div>
+
+<div class="ds-explorer-grid" id="ds-tier-grid"></div>
+
+<div class="ds-detail-grid" id="ds-detail-grid" style="margin-top:18px;display:none">
+  <div>
+    <div class="ds-panel">
+      <h3>File inventory</h3>
+      <div style="overflow:auto;max-height:340px"><table class="ds-table" id="ds-inventory-table"></table></div>
+    </div>
+    <div class="ds-panel">
+      <h3>Partitions</h3>
+      <table class="ds-table" id="ds-partition-table"></table>
+    </div>
+  </div>
+  <div>
+    <div class="ds-panel">
+      <h3>Transfers and tasks</h3>
+      <table class="ds-table" id="ds-transfer-table"></table>
+    </div>
+    <div class="ds-panel">
+      <h3>Exports and analysis linkage</h3>
+      <table class="ds-table" id="ds-export-table"></table>
+    </div>
+  </div>
+</div>
+
+<div class="ds-modal-backdrop" id="ds-file-modal">
+  <div class="ds-modal" role="dialog" aria-modal="true" aria-labelledby="ds-file-title">
+    <div class="ds-modal-header">
+      <h2 id="ds-file-title">Stored file</h2>
+      <button class="ds-btn" type="button" id="ds-file-close">Back to file tree</button>
+    </div>
+    <div class="ds-modal-body" id="ds-file-body"></div>
+    <div class="ds-modal-footer">
+      <button class="ds-btn" type="button" id="ds-file-open">Open</button>
+      <button class="ds-btn primary" type="button" id="ds-file-download">Download</button>
+    </div>
+  </div>
+</div>
+
+<div class="ds-toast" id="ds-toast"></div>
+
+<script>
+window.SECUREDT_STORAGE_URLS = {
+  tiers: "{% url 'api_storage_tiers' %}",
+  tree: "/api/storage/tiers/__TIER__/tree/",
+  datasets: "{% url 'managed_dataset_list_api' %}",
+  detail: "/api/datasets/managed/__DATASET__/",
+  upload: "{% url 'managed_dataset_upload_api' %}",
+  preview: "/api/storage/files/__FILE__/preview/",
+  open: "/api/storage/files/__FILE__/open/",
+  download: "/api/storage/files/__FILE__/download/",
+  export: "/api/datasets/managed/__DATASET__/export/",
+  manifest: "/api/datasets/managed/__DATASET__/manifest/",
+  original: "/api/datasets/managed/__DATASET__/original/",
+  partition: "/api/datasets/partitions/__PART__/download/",
+  twinStorage: "{% url 'api_digital_twin_storage' %}"
+};
+</script>
+<script src="{% static 'js/storage_explorer.js' %}?v=20261129-v1"></script>
+{% endblock %}

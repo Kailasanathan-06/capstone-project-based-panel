@@ -106,7 +106,8 @@ export class WorkflowController {
       reportId: null,
       collapsed: new Set(),
       log: [],
-      showComparison: false
+      showComparison: false,
+      selectedTarget: null
     };
     this.scene = new TwinScene({
       root: root,
@@ -231,6 +232,10 @@ export class WorkflowController {
     this.on('dtw-run-schedule', 'click', function () { self.runComparison(true); });
     this.on('dtw-run-transfer', 'click', function () { self.runTransfer(); });
     this.on('dtw-run-attack', 'click', function () { self.runAttack(); });
+    this.on('dtw-attack-target', 'change', function () {
+      self.state.selectedTarget = this.value;
+      if (self.state.stage === 'attacker' || self.state.stage === 'protection') self.renderView(self.state.stage);
+    });
     this.on('dtw-policy', 'change', function () {
       setUploadStatus('Policy ' + this.value + ' selected. Policy enforcement remains a backend control; encryption is NOT VERIFIED.');
     });
@@ -241,6 +246,12 @@ export class WorkflowController {
     });
 
     this.on('dtw-reset-camera', 'click', function () { self.scene.resetCamera(); });
+    this.on('dtw-fit-network', 'click', function () { self.scene.fitNetwork(); });
+    this.on('dtw-focus-central', 'click', function () { self.scene.focusKnown('CENTRAL'); });
+    this.on('dtw-focus-local', 'click', function () { self.scene.focusKnown('LOCAL'); });
+    this.on('dtw-focus-mec', 'click', function () { self.scene.focusKnown('MEC'); });
+    this.on('dtw-focus-cloud', 'click', function () { self.scene.focusKnown('CLOUD'); });
+    this.on('dtw-focus-attacker', 'click', function () { self.scene.focusKnown('SIMULATED_ATTACKER'); });
     this.on('dtw-zoom-in', 'click', function () { self.scene.zoom(1.2); });
     this.on('dtw-zoom-out', 'click', function () { self.scene.zoom(0.84); });
     this.on('dtw-toggle-labels', 'click', function () {
@@ -284,6 +295,11 @@ export class WorkflowController {
     this.on('dtw-restart', 'click', function () { self.startDemo(); });
     this.on('dtw-exit', 'click', function () { self.stopDemo(); });
     this.on('dtw-start-demo', 'click', function () { self.startDemo(); });
+    window.addEventListener('focus', function () { self.refreshNetworkState(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) self.refreshNetworkState();
+    });
+    window.setInterval(function () { self.refreshNetworkState(); }, 20000);
   }
 
   on(id, eventName, handler) {
@@ -308,9 +324,10 @@ export class WorkflowController {
     );
   }
 
-  async loadScene() {
+  async loadScene(options) {
     var data = await getJSON(this.root.dataset.sceneUrl);
     this.state.scene = data;
+    this.lastSceneSignature = this.sceneSignature(data);
     scenarioOptions(document.getElementById('dtw-attack-scenario'), data);
     targetOptions(document.getElementById('dtw-attack-target'), data);
     setStatusStrip('security', 'ENCRYPTION NOT VERIFIED');
@@ -319,10 +336,44 @@ export class WorkflowController {
       mode.textContent = String(data.mode).toUpperCase() + ' BACKEND';
       if (String(data.mode).toLowerCase().indexOf('sim') !== -1) mode.classList.add('is-simulated');
     }
-    this.renderView('upload');
-    updateViewportHead(this.scene.mode, this.scene.nodes.size, this.reducedMotion);
-    this.logEvent('Backend scene snapshot loaded');
+    if (!options || !options.silent) {
+      this.renderView('upload');
+      updateViewportHead(this.scene.mode, this.scene.nodes.size, this.reducedMotion);
+      this.logEvent('Backend scene snapshot loaded');
+    }
     return data;
+  }
+
+  sceneSignature(data) {
+    return JSON.stringify({
+      server: (data && data.server) || {},
+      resources: (data && data.resources) || [],
+      mecDevices: (data && data.mec_devices) || [],
+      clients: (data && data.client_devices) || [],
+      tiers: (data && data.tiers) || [],
+      details: (data && data.device_details) || {}
+    });
+  }
+
+  async refreshNetworkState() {
+    if (this.state.demo && !this.state.paused) return;
+    try {
+      var data = await getJSON(this.root.dataset.sceneUrl);
+      if (this.sceneSignature(data) === this.lastSceneSignature) return;
+      this.state.scene = data;
+      this.lastSceneSignature = this.sceneSignature(data);
+      scenarioOptions(document.getElementById('dtw-attack-scenario'), data);
+      targetOptions(document.getElementById('dtw-attack-target'), data);
+      this.renderView(this.state.stage);
+      updateViewportHead(this.scene.mode, this.scene.nodes.size, this.reducedMotion);
+      this.logEvent('Backend topology refreshed');
+    } catch (error) {
+      setStatusStrip('security', 'ENCRYPTION NOT VERIFIED · TOPOLOGY REFRESH UNAVAILABLE');
+    }
+  }
+
+  moveNode(id, position) {
+    this.scene.setNodePosition(id, position);
   }
 
   async loadDatasets() {
@@ -505,7 +556,7 @@ export class WorkflowController {
     } else if (stage === 'upload' && this.state.inspection) {
       view = buildDatasetGraph(this.state.inspection, this.state.collapsed);
     } else if (stage === 'attacker' && this.state.attack) {
-      view = buildAttackGraph(this.state.scene, this.state.attack, this.attackScenario(), this.state.inspection, this.state.defense);
+      view = buildAttackGraph(this.state.scene, this.state.attack, this.attackScenario(), this.state.inspection, this.state.defense, this.state.selectedTarget);
     } else if (viewStage === 'analyze' && this.state.inspection) view = buildDatasetGraph(this.state.inspection, this.state.collapsed);
     else if (viewStage === 'allocate' && this.state.inspection) view = buildAllocationGraph(this.state.inspection);
     else if (viewStage === 'schedule' && this.state.inspection && !this.state.showComparison) view = buildDatasetSchedulingGraph(this.state.inspection);
@@ -782,7 +833,20 @@ export class WorkflowController {
     setStatusStrip('protection', defense.status + ' · ENCRYPTION NOT VERIFIED');
     var graph = buildAttackGraph(this.state.scene, result, scenario, this.state.inspection, defense);
     this.scene.setView(graph.nodes, graph.links, { theme: 'dark', boundary: true });
-    this.scene.addPacket('SIMULATED_ATTACKER', 'QUARANTINED:' + targetId, { state: 'ISOLATED', color: 0xa78bfa });
+    var attackLink = this.scene.links.find(function (link) {
+      return link.from === 'SIMULATED_ATTACKER' && link.to === 'ATTACK_TARGET';
+    });
+    var quarantineLink = this.scene.links.find(function (link) {
+      return link.to === 'QUARANTINED:' + targetId;
+    });
+    var targetNode = this.scene.nodes.get('ATTACK_TARGET');
+    var route = null;
+    if (attackLink && quarantineLink && targetNode) {
+      route = attackLink.path.concat([
+        { x: targetNode.position.x, y: targetNode.position.y, z: targetNode.position.z }
+      ], quarantineLink.path);
+    }
+    this.scene.addPacket('SIMULATED_ATTACKER', 'QUARANTINED:' + targetId, { state: 'ISOLATED', color: 0xa78bfa, route: route });
     defense.proposals.forEach(function (resource, index) {
       this.scene.addPacket('DATASET_FILES', 'REASSESSMENT_PROPOSAL:' + resource, {
         state: 'PROPOSED',

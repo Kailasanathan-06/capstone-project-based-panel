@@ -1,4 +1,5 @@
 import { display, escapeHtml } from './api_client.js';
+import { TOPOLOGY } from './topology.js';
 
 const COLORS = {
   central: 0x38bdf8,
@@ -27,7 +28,7 @@ export function buildSecurityGraph(data, inspection) {
     status: 'online',
     color: COLORS.central,
     size: 1.1,
-    position: { x: 0, y: 0, z: 0 },
+    position: Object.assign({}, TOPOLOGY.security.position),
     meta: {
       kicker: 'PROTECTION POLICY VISUALIZATION',
       sections: [{
@@ -55,7 +56,11 @@ export function buildSecurityGraph(data, inspection) {
       status: layer.status === 'PARTIAL' ? 'partial' : 'online',
       color: color,
       size: 0.8,
-      position: { x: Math.cos(angle) * 7, y: 1 + (index % 2) * 1.4, z: Math.sin(angle) * 7 },
+      position: {
+        x: TOPOLOGY.security.position.x + Math.cos(angle) * 4.6,
+        y: TOPOLOGY.security.position.y + (index % 2) * 1.1,
+        z: TOPOLOGY.security.position.z + Math.sin(angle) * 4.6
+      },
       meta: {
         kicker: 'SECURITY CONTROL',
         sections: [{
@@ -83,7 +88,11 @@ export function buildSecurityGraph(data, inspection) {
       status: 'online',
       color: COLORS.policyOnly,
       size: 0.65,
-      position: { x: (index - (Object.keys(policies).length - 1) / 2) * 3.2, y: -3.2, z: 5 },
+      position: {
+        x: TOPOLOGY.dataset.position.x + (index - (Object.keys(policies).length - 1) / 2) * 1.4,
+        y: TOPOLOGY.dataset.position.y - 1.6,
+        z: TOPOLOGY.dataset.position.z + 1.8
+      },
       meta: {
         kicker: 'PRIVACY POLICY',
         sections: [{
@@ -110,7 +119,11 @@ export function buildSecurityGraph(data, inspection) {
       status: blocked ? 'blocked' : 'online',
       color: blocked ? COLORS.event : COLORS.enforced,
       size: 0.55,
-      position: { x: Math.cos(index * 2.1) * 8, y: 5 + index * 0.45, z: Math.sin(index * 2.1) * 8 },
+      position: {
+        x: TOPOLOGY.dataset.position.x + Math.cos(index * 2.1) * 3.2,
+        y: TOPOLOGY.dataset.position.y + 3 + index * 0.35,
+        z: TOPOLOGY.dataset.position.z + Math.sin(index * 2.1) * 3.2
+      },
       meta: {
         kicker: 'SELECTED DATASET SECURITY',
         sections: [{
@@ -139,7 +152,11 @@ export function buildSecurityGraph(data, inspection) {
       status: blocked ? 'blocked' : 'online',
       color: blocked ? COLORS.event : COLORS.offline,
       size: 0.5,
-      position: { x: Math.cos(index * 2.1) * 10, y: 4 + index * 0.45, z: Math.sin(index * 2.1) * 10 },
+      position: {
+        x: TOPOLOGY.security.position.x + Math.cos(index * 2.1) * 4,
+        y: TOPOLOGY.security.position.y + 2.6 + index * 0.35,
+        z: TOPOLOGY.security.position.z + Math.sin(index * 2.1) * 4
+      },
       meta: {
         kicker: blocked ? 'BLOCKED EVENT' : 'AUDIT EVENT',
         sections: [{
@@ -167,7 +184,7 @@ export function buildSecurityGraph(data, inspection) {
     status: 'simulated',
     color: COLORS.attacker,
     size: 0.95,
-    position: { x: 0, y: 7, z: -11 },
+    position: Object.assign({}, TOPOLOGY.attacker.position),
     meta: {
       kicker: 'EXTERNAL THREAT SIMULATOR',
       sections: [{
@@ -181,7 +198,6 @@ export function buildSecurityGraph(data, inspection) {
       }]
     }
   });
-  links.push({ from: 'SIMULATED_ATTACKER', to: 'SECURITY_CORE', color: COLORS.attacker, opacity: 0.4 });
 
   return { nodes: nodes, links: links };
 }

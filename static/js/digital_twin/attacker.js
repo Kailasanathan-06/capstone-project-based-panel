@@ -1,4 +1,5 @@
 import { display, escapeHtml } from './api_client.js';
+import { TOPOLOGY, positionForTarget } from './topology.js';
 
 const COLORS = {
   attacker: 0xfb7185,
@@ -8,19 +9,14 @@ const COLORS = {
   offline: 0x64748b
 };
 
-export function buildAttackGraph(data, result, scenario, inspection, defense) {
+export function buildAttackGraph(data, result, scenario, inspection, defense, forcedTargetId) {
   var before = (result && result.before) || {};
   var after = (result && result.after) || {};
-  var targetId = display(after.resource_id || before.resource_id, 'TARGET');
+  var targetId = display(forcedTargetId || after.resource_id || before.resource_id, 'TARGET');
   var dataset = (inspection && inspection.dataset) || {};
   var nodes = [];
   var links = [];
-  var targetZones = {
-    LOCAL: { x: -36, y: -3, z: 10 },
-    MEC_STORAGE: { x: 30, y: -2, z: 8 },
-    CLOUD_STORAGE: { x: 0, y: 18, z: 42 }
-  };
-  var targetZone = targetZones[targetId] || { x: 0, y: 0, z: 0 };
+  var targetZone = positionForTarget(targetId, data);
   var quarantined = !!(defense && defense.quarantine);
 
   nodes.push({
@@ -31,7 +27,7 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
     status: 'simulated',
     color: COLORS.attacker,
     size: 1,
-    position: { x: 0, y: 5, z: -48 },
+    position: Object.assign({}, TOPOLOGY.attacker.position),
     meta: {
       kicker: 'EXTERNAL THREAT SIMULATOR',
       sections: [{
@@ -76,7 +72,7 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
       }]
     }
   });
-  links.push({ from: 'SIMULATED_ATTACKER', to: 'ATTACK_TARGET', color: COLORS.attacker, opacity: 0.85 });
+  links.push({ from: 'SIMULATED_ATTACKER', to: 'ATTACK_TARGET', color: COLORS.attacker, opacity: 0.85, status: 'attack' });
 
   nodes.push({
     id: 'PROTECTION_POLICY',
@@ -86,7 +82,7 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
     status: 'online',
     color: COLORS.policy,
     size: 0.9,
-    position: { x: 9, y: 1.5, z: 0 },
+    position: Object.assign({}, TOPOLOGY.security.position),
     meta: {
       kicker: 'PROTECTION POLICY VISUALIZATION',
       sections: [{
@@ -110,7 +106,7 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
     status: 'online',
     color: COLORS.policy,
     size: 1.6,
-    position: { x: 0, y: 2, z: -2 },
+    position: Object.assign({}, TOPOLOGY.central.position),
     meta: {
       kicker: 'TRUSTED BOUNDARY',
       sections: [{
@@ -132,7 +128,11 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
       status: 'online',
       color: COLORS.policy,
       size: 0.9,
-      position: { x: -18, y: -8, z: 24 },
+      position: {
+        x: TOPOLOGY.dataset.position.x,
+        y: TOPOLOGY.dataset.position.y,
+        z: TOPOLOGY.dataset.position.z
+      },
       meta: {
         kicker: 'DATASET CONTEXT',
         sections: [{
@@ -157,7 +157,11 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
       status: 'quarantined',
       color: COLORS.policy,
       size: 0.8,
-      position: { x: targetZone.x + 5, y: targetZone.y - 3, z: targetZone.z + 4 },
+      position: {
+        x: targetZone.x + 2.6,
+        y: targetZone.y - 1.8,
+        z: targetZone.z + 2.2
+      },
       meta: {
         kicker: 'ISOLATED RESOURCE',
         sections: [{
@@ -170,7 +174,8 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
         }]
       }
     });
-    links.push({ from: 'PROTECTION_POLICY', to: 'QUARANTINED:' + targetId, color: COLORS.policy, opacity: 0.9 });
+    links.push({ from: 'ATTACK_TARGET', to: 'QUARANTINED:' + targetId, color: COLORS.policy, opacity: 0.9, status: 'isolated' });
+    links.push({ from: 'PROTECTION_POLICY', to: 'QUARANTINED:' + targetId, color: COLORS.policy, opacity: 0.8, status: 'isolated' });
 
     (defense.proposals || []).forEach(function (resource, index) {
       var id = 'REASSESSMENT_PROPOSAL:' + resource;
@@ -182,7 +187,11 @@ export function buildAttackGraph(data, result, scenario, inspection, defense) {
         status: 'proposed',
         color: COLORS.protected,
         size: 0.6,
-        position: { x: -8 + index * 5, y: -10, z: 26 + index * 2 },
+        position: {
+          x: TOPOLOGY.dataset.position.x + 2 + index * 1.6,
+          y: TOPOLOGY.dataset.position.y - 2 - index * 0.5,
+          z: TOPOLOGY.dataset.position.z + 2 + index * 1.2
+        },
         meta: {
           kicker: 'POLICY-COMPLIANT REASSESSMENT',
           sections: [{

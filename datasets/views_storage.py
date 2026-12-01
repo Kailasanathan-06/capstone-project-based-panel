@@ -119,6 +119,19 @@ def library_detail_api(request, slug: str):
     return Response(payload)
 
 
+@api_view(["GET"])
+@authentication_classes(AUTH_CLASSES)
+@permission_classes([IsAuthenticated])
+def library_collection_manifest_api(request):
+    path = Path(getattr(settings, "BASE_DIR", ".")) / "data_storage" / "dataset_collection_manifest.json"
+    if not path.is_file():
+        return _error(DatasetStoreError("Collection manifest has not been generated yet."), 404)
+    try:
+        return Response(json.loads(path.read_text(encoding="utf-8")))
+    except ValueError:
+        return _error(DatasetStoreError("Collection manifest is corrupt."), 422)
+
+
 def preview_library_package(entry: dict) -> dict:
     path = catalog.package_path(entry)
     if not path.is_file():
@@ -160,6 +173,24 @@ def library_preview_api(request, slug: str):
     if entry is None:
         return _error(DatasetStoreError("Dataset library entry not found."), 404)
     return Response({"slug": slug, "preview": preview_library_package(entry)})
+
+
+@api_view(["GET"])
+@authentication_classes(AUTH_CLASSES)
+@permission_classes([IsAuthenticated])
+def library_manifest_api(request, slug: str):
+    entry = catalog.get_entry(slug)
+    if entry is None:
+        return _error(DatasetStoreError("Dataset library entry not found."), 404)
+    path = catalog.package_path(entry)
+    if not path.is_file():
+        return _error(DatasetStoreError("Prepared package manifest is not available."), 404)
+    try:
+        with zipfile.ZipFile(path) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+    except (KeyError, ValueError, zipfile.BadZipFile):
+        return _error(DatasetStoreError("Package manifest is corrupt or missing."), 422)
+    return Response({"slug": slug, "manifest": manifest})
 
 
 @api_view(["GET"])

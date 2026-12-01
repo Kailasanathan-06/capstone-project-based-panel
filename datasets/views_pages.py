@@ -36,6 +36,7 @@ from datasets.models import (
     DatasetUpload,
     DatasetInventoryItem,
     DatasetAnalysisReport,
+    ManagedDataset,
 )
 from tasks.models import Task
 from mec_manager.models import MECAgent, Heartbeat, PairingCode
@@ -1283,6 +1284,226 @@ def _storage_tier_snapshot():
     return snapshot
 
 
+POLICY_TIERS = {
+    "LOCAL_ONLY": {"LOCAL_STORAGE"},
+    "TRUSTED_EDGE": {"LOCAL_STORAGE", "MEC_STORAGE"},
+    "CLOUD_ALLOWED": {"LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"},
+}
+
+
+def _managed_file_state(placements):
+    if not placements:
+        return "RECOMMENDED", "UNASSIGNED"
+    stored = [p for p in placements if p.status == "STORED" and p.validation_status == "VERIFIED"]
+    if stored:
+        return "STORED_AND_VERIFIED", stored[0].destination.destination_id
+    blocked = [p for p in placements if p.status == "BLOCKED" or p.validation_status == "POLICY_BLOCKED"]
+    if blocked:
+        return "BLOCKED_BY_POLICY", blocked[0].proposed_destination
+    failed = [p for p in placements if p.status in ("FAILED", "MISSING")]
+    if failed:
+        return "FAILED", failed[0].proposed_destination
+    return "RECOMMENDED", placements[0].proposed_destination
+
+
+def _managed_inventory(dataset):
+    placements = dataset.placements.select_related("file", "destination").order_by("file__relative_path")
+    by_file = {}
+    for placement in placements:
+        by_file.setdefault(placement.file_id, []).append(placement)
+    inventory = []
+    for managed_file in dataset.files.all():
+        file_placements = by_file.get(managed_file.pk, [])
+        status, destination = _managed_file_state(file_placements)
+        allowed = POLICY_TIERS.get(managed_file.privacy_policy, {"LOCAL_STORAGE"})
+        inventory.append({
+            "file_name": managed_file.original_filename,
+            "relative_path": managed_file.relative_path,
+            "size": managed_file.size_bytes,
+            "format": (managed_file.file_format or Path(managed_file.relative_path).suffix.lstrip(".") or "UNKNOWN").upper(),
+            "category": managed_file.detected_category or "UNCLASSIFIED",
+            "privacy_policy": managed_file.privacy_policy,
+            "local_eligible": "LOCAL_STORAGE" in allowed,
+            "mec_eligible": "MEC_STORAGE" in allowed,
+            "cloud_eligible": "CLOUD_STORAGE" in allowed,
+            "selected_destination": destination,
+            "decision_rationale": "Recorded by the managed three-tier storage service",
+            "rejected_candidates": sorted({"LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"} - allowed),
+            "status": status,
+        })
+    return inventory
+
+
+def _managed_inspection(dataset):
+    inventory = _managed_inventory(dataset)
+    summary_name = dataset.original_zip_name or dataset.name
+    tree = _dataset_tree(inventory, summary_name)
+    if len(inventory) > 300:
+        _compress_tree(tree)
+    _summarize_tree(tree)
+    graph_nodes = []
+    _flatten_tree(tree, graph_nodes)
+    graph_edges = [{"from": node["parent"], "to": node["id"]} for node in graph_nodes if node["parent"]]
+
+    formats = Counter((item.get("format") or "UNKNOWN").upper() for item in inventory)
+    categories = Counter(item.get("category") or "UNCLASSIFIED" for item in inventory)
+    largest = sorted(inventory, key=lambda item: max(0, int(item.get("size") or 0)), reverse=True)[:5]
+    total_bytes = sum(max(0, int(item.get("size") or 0)) for item in inventory)
+    stats = {
+        "total_files": len(inventory),
+        "total_folders": max(0, tree["folder_count"]),
+        "total_size_bytes": total_bytes,
+        "total_size_formatted": format_bytes(total_bytes),
+        "formats": [{"name": name, "count": count} for name, count in formats.most_common()],
+        "categories": [{"name": name, "count": count} for name, count in categories.most_common()],
+        "metadata_files": sum(1 for item in inventory if (item.get("format") or "").lower() in ("csv", "json", "xml", "yaml", "yml", "txt")),
+        "largest_files": [
+            {
+                "name": item.get("file_name"),
+                "path": _safe_relative_path(item.get("relative_path") or item.get("file_name")),
+                "size": max(0, int(item.get("size") or 0)),
+                "size_formatted": format_bytes(max(0, int(item.get("size") or 0))),
+            }
+            for item in largest
+        ],
+        "category_method": "Recorded by the managed dataset ingestion service",
+    }
+
+    tiers = _storage_tier_snapshot()
+    proposed_bytes = Counter()
+    proposed_counts = Counter()
+    for item in inventory:
+        destination = item.get("selected_destination") or "UNASSIGNED"
+        proposed_bytes[destination] += max(0, int(item.get("size") or 0))
+        proposed_counts[destination] += 1
+    proposed = {
+        destination: {
+            "bytes": proposed_bytes.get(destination, 0),
+            "formatted": format_bytes(proposed_bytes.get(destination, 0)),
+            "file_count": proposed_counts.get(destination, 0),
+        }
+        for destination in sorted(set(proposed_bytes) | set(tiers))
+    }
+
+    verified_count = sum(1 for item in inventory if item.get("status") == "STORED_AND_VERIFIED")
+    blocked_count = sum(1 for item in inventory if item.get("status") in ("BLOCKED_BY_POLICY", "FAILED"))
+    allocation_label = "ACTUAL STORAGE DISTRIBUTION" if verified_count else "EXECUTION RECORDED — VERIFICATION PENDING"
+    transfer_states = {
+        "STORED_AND_VERIFIED": "COMPLETED",
+        "RECOMMENDED": "PROPOSED",
+        "BLOCKED_BY_POLICY": "BLOCKED",
+        "FAILED": "FAILED",
+        "UNASSIGNED": "BLOCKED",
+    }
+    dataset_scheduling = []
+    dataset_transfers = []
+    for index, item in enumerate(inventory, start=1):
+        destination = item.get("selected_destination") or "UNASSIGNED"
+        state = transfer_states.get(item.get("status") or "", "PROPOSED")
+        task_id = f"{dataset.dataset_id}-FILE-{index:03d}"
+        dataset_scheduling.append({
+            "task_id": task_id,
+            "file_name": display_safe_name(item.get("file_name", f"file-{index}")),
+            "dataset_partition": destination,
+            "privacy_policy": item.get("privacy_policy") or "UNKNOWN",
+            "candidate_resources": sorted(
+                name for name, eligible in {
+                    "LOCAL_STORAGE": item.get("local_eligible"),
+                    "MEC_STORAGE": item.get("mec_eligible"),
+                    "CLOUD_STORAGE": item.get("cloud_eligible"),
+                }.items() if eligible
+            ),
+            "selected_destination": destination,
+            "decision_rationale": item.get("decision_rationale"),
+            "rejected_candidates": item.get("rejected_candidates") or [],
+            "result": state,
+        })
+        dataset_transfers.append({
+            "transfer_id": task_id,
+            "label": display_safe_name(item.get("file_name", f"file-{index}")),
+            "source": "CENTRAL",
+            "destination": destination,
+            "state": state,
+            "privacy_policy": item.get("privacy_policy") or "UNKNOWN",
+            "recorded_at": dataset.updated_at.isoformat() if dataset.updated_at else None,
+        })
+
+    security_events = [{
+        "event_id": f"{dataset.dataset_id}-INTEGRITY",
+        "event_type": "MANAGED_STORAGE_INTEGRITY",
+        "severity": "LOW" if verified_count == len(inventory) and inventory else "HIGH",
+        "blocked": blocked_count > 0,
+        "verdict": "RECORDED" if verified_count == len(inventory) and inventory else "BLOCKED",
+        "task_id": dataset.dataset_id,
+        "device_id": "CENTRAL",
+        "recorded_at": dataset.updated_at.isoformat() if dataset.updated_at else None,
+    }]
+    if blocked_count:
+        security_events.append({
+            "event_id": f"{dataset.dataset_id}-POLICY",
+            "event_type": "PRIVACY_POLICY_VIOLATION",
+            "severity": "HIGH",
+            "blocked": True,
+            "verdict": "BLOCKED",
+            "task_id": dataset.dataset_id,
+            "device_id": "CENTRAL",
+            "recorded_at": dataset.updated_at.isoformat() if dataset.updated_at else None,
+        })
+
+    return {
+        "success": True,
+        "report_id": dataset.dataset_id,
+        "upload_id": dataset.dataset_id,
+        "file_name": summary_name,
+        "execution_mode": "EXECUTION",
+        "dataset": {
+            "upload_id": dataset.dataset_id,
+            "report_id": dataset.dataset_id,
+            "dataset_name": dataset.name,
+            "file_name": summary_name,
+            "file_count": dataset.total_files,
+            "total_size_bytes": dataset.total_bytes,
+            "total_size_formatted": format_bytes(dataset.total_bytes),
+            "upload_status": dataset.status,
+            "analysis_status": "MANAGED_STORAGE",
+            "execution_mode": "EXECUTION",
+        },
+        "dataset_scheduling": dataset_scheduling,
+        "dataset_transfers": dataset_transfers,
+        "dataset_security_events": security_events,
+        "tree": tree,
+        "graph_nodes": graph_nodes,
+        "graph_edges": graph_edges,
+        "stats": stats,
+        "partitions": _dataset_partitions(inventory),
+        "allocation": {
+            "label": allocation_label,
+            "simulated": verified_count == 0,
+            "verified_count": verified_count,
+            "tiers": tiers,
+            "proposed": proposed,
+            "backend_snapshot": {},
+        },
+        "security": {
+            "integrity_verified": verified_count == len(inventory) and bool(inventory),
+            "blocked_policy_violations": blocked_count,
+            "decompression_ratio": 0,
+        },
+        "analysis": {
+            "method_recorded": "Managed three-tier storage service (physical files)",
+            "runtime_ms": 0,
+            "energy_formatted": "Not available",
+        },
+        "final": {
+            "status": dataset.status,
+            "stored_files": dataset.stored_files,
+            "total_files": dataset.total_files,
+            "source_url": dataset.source_url,
+            "license": dataset.license_name,
+        },
+    }
+
+
 @api_view(["GET"])
 @authentication_classes([SessionAuthentication, TokenAuthentication])
 @permission_classes([IsAuthenticated])
@@ -1323,6 +1544,36 @@ def dataset_workflow_datasets_api(request):
             "uploaded_at": upload.uploaded_at.isoformat() if upload.uploaded_at else None,
             "report_available": bool(report),
         })
+    managed = ManagedDataset.objects.select_related("library_entry").prefetch_related("placements__destination")
+    if not (request.user.is_staff or request.user.is_superuser):
+        managed = managed.filter(owner=request.user)
+    for dataset in managed.order_by("-created_at"):
+        placements = list(dataset.placements.all())
+        stored = [item for item in placements if item.status == "STORED" and item.validation_status == "VERIFIED"]
+        blocked = [item for item in placements if item.status in ("BLOCKED", "FAILED", "MISSING") or item.validation_status == "POLICY_BLOCKED"]
+        pending = [item for item in placements if item not in stored and item not in blocked]
+        datasets.append({
+            "upload_id": dataset.dataset_id,
+            "report_id": dataset.dataset_id,
+            "dataset_name": dataset.name,
+            "file_name": dataset.original_zip_name,
+            "file_count": dataset.total_files,
+            "total_size_bytes": dataset.total_bytes,
+            "total_size_formatted": format_bytes(dataset.total_bytes),
+            "upload_status": dataset.status,
+            "analysis_status": "MANAGED_STORAGE",
+            "allocation_status": {
+                "execution_mode": "EXECUTION",
+                "verified_count": len(stored),
+                "blocked_count": len(blocked),
+                "proposed_count": len(pending),
+                "destinations": dict(Counter(item.destination.destination_id for item in stored)),
+            },
+            "execution_mode": "EXECUTION",
+            "uploaded_at": dataset.created_at.isoformat() if dataset.created_at else None,
+            "report_available": True,
+        })
+    datasets.sort(key=lambda item: item.get("uploaded_at") or "", reverse=True)
     return JsonResponse({"success": True, "datasets": datasets})
 
 
@@ -1334,6 +1585,11 @@ def dataset_workflow_inspect_api(request):
         return JsonResponse({"success": False, "error": "report_id is required."}, status=400)
     report = DatasetAnalysisReport.objects.filter(report_id=report_id).select_related("upload").first()
     if report is None:
+        managed = ManagedDataset.objects.filter(dataset_id=report_id).first()
+        if managed is not None:
+            if not (request.user.is_authenticated and (request.user.is_staff or managed.owner_id == request.user.id)):
+                return JsonResponse({"success": False, "error": "Report not found."}, status=404)
+            return JsonResponse(_managed_inspection(managed))
         return JsonResponse({"success": False, "error": "Report not found."}, status=404)
 
     summary = json.loads(report.summary_json or "{}")
@@ -1535,6 +1791,21 @@ def dataset_allocation_confirm_api(request):
         return JsonResponse({"success": False, "error": "report_id is required."}, status=400)
     report = DatasetAnalysisReport.objects.filter(report_id=report_id).select_related("upload").first()
     if report is None:
+        managed = ManagedDataset.objects.filter(dataset_id=report_id).first()
+        if managed is not None:
+            if not (request.user.is_authenticated and (request.user.is_staff or managed.owner_id == request.user.id)):
+                return JsonResponse({"success": False, "error": "Report not found."}, status=404)
+            placements = managed.placements.all()
+            verified = placements.filter(status="STORED", validation_status="VERIFIED").count()
+            blocked = placements.exclude(status="STORED", validation_status="VERIFIED").count()
+            return JsonResponse({
+                "success": True,
+                "simulated": False,
+                "label": "ACTUAL STORAGE DISTRIBUTION" if verified else "EXECUTION RECORDED — VERIFICATION PENDING",
+                "verified_count": verified,
+                "blocked_count": blocked,
+                "message": "Existing managed-dataset placement records were confirmed; no additional files were written.",
+            })
         return JsonResponse({"success": False, "error": "Report not found."}, status=404)
     stored = DatasetInventoryItem.objects.filter(upload=report.upload)
     verified_count = sum(

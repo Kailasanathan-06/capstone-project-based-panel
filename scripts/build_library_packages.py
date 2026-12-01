@@ -12,7 +12,6 @@ import hashlib
 import io
 import json
 import os
-import random
 import sys
 import zipfile
 from pathlib import Path
@@ -104,7 +103,7 @@ def build_archive(entry: dict, payload: dict, privacy_policy: str, transformatio
         "license_url": entry["license_url"],
         "usage_conditions": entry["usage_conditions"],
         "verified_on": VERIFIED_ON,
-        "distribution": "REAL PUBLIC SAMPLE" if entry["slug"] != "secureDT_dataset_10_mixed_formats" else "SYNTHETIC SAMPLE",
+        "distribution": "REAL PUBLIC DATA",
         "transformations": transformation_note,
         "privacy_policy": privacy_policy,
         "file_policies": file_policies or {},
@@ -387,60 +386,67 @@ def build_sensor(entry):
     return build_csv_sample(entry, "air4life.csv", "sensor", rows_limit=150)
 
 
-def build_mixed(entry):
-    readme_url = "https://zenodo.org/api/records/23198408/files/README.md/content"
-    reference = download("gsbp_cp_README.md", readme_url)
-    rng = random.Random(42)
-    telemetry = []
-    for index in range(80):
-        telemetry.append(
-            [
-                f"EDGE-{index:03d}",
-                round(rng.uniform(18.0, 32.0), 2),
-                round(rng.uniform(30.0, 80.0), 2),
-                round(rng.uniform(0.1, 9.9), 3),
-                "normal" if index % 11 else "anomaly",
-            ]
-        )
+def build_heart(entry):
+    zip_path = download("heart_disease.zip", entry["download_url"])
+    columns = [
+        "age", "sex", "cp", "trestbps", "chol", "fbs", "restecg", "thalach",
+        "exang", "oldpeak", "slope", "ca", "thal", "num",
+    ]
     payload = {
-        "local_partition/telemetry.csv": csv_bytes(["device_id", "temperature_c", "humidity_pct", "vibration", "label"], telemetry[:30]),
-        "mec_partition/telemetry.csv": csv_bytes(["device_id", "temperature_c", "humidity_pct", "vibration", "label"], telemetry[30:55]),
-        "cloud_partition/telemetry.csv": csv_bytes(["device_id", "temperature_c", "humidity_pct", "vibration", "label"], telemetry[55:]),
-        "mec_partition/task_config.json": json.dumps(
-            {"privacy_policy": "CLOUD_ALLOWED", "operations": ["aggregate", "normalize", "classify"], "seed": 42},
-            indent=2,
-        ).encode("utf-8"),
-        "cloud_partition/summary.txt": "Synthetic mixed-format workload generated with seed 42 for SecureDT storage tests.\n".encode("utf-8"),
-        "metadata/GSBP-CP_REFERENCE_README.md": reference.read_bytes(),
+        "local_partition/heart_disease.names": read_zip_member(
+            zip_path, next(name for name in zipfile.ZipFile(zip_path).namelist() if name.lower().endswith(".names"))
+        ),
     }
-    rng = random.Random(7)
-    image = Image.new("RGB", (32, 32))
-    image.putdata([(rng.randrange(256), rng.randrange(256), rng.randrange(256)) for _ in range(32 * 32)])
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    payload["local_partition/synthetic_sensor_map.png"] = buffer.getvalue()
+    derived_rows = []
+    with zipfile.ZipFile(zip_path) as archive:
+        for member in archive.namelist():
+            if member.endswith("/"):
+                continue
+            data = archive.read(member)
+            name = Path(member).name
+            payload[f"source/{name}"] = data
+            if name == "processed.cleveland.data":
+                for line in data.decode("utf-8", errors="replace").splitlines():
+                    values = [value.strip() for value in line.split(",")]
+                    if len(values) == len(columns):
+                        derived_rows.append(values)
+    local_rows = derived_rows[:100]
+    mec_rows = derived_rows[100:200]
+    cloud_rows = derived_rows[200:]
+    payload["local_partition/processed_cleveland_part1.csv"] = csv_bytes(columns, local_rows)
+    payload["mec_partition/processed_cleveland_part2.csv"] = csv_bytes(columns, mec_rows)
+    payload["cloud_partition/processed_cleveland_part3.csv"] = csv_bytes(columns, cloud_rows)
+    file_policies = {
+        "local_partition/heart_disease.names": "LOCAL_ONLY",
+        "local_partition/processed_cleveland_part1.csv": "LOCAL_ONLY",
+        "mec_partition/processed_cleveland_part2.csv": "TRUSTED_EDGE",
+        "cloud_partition/processed_cleveland_part3.csv": "CLOUD_ALLOWED",
+    }
     note = (
-        "All telemetry/task/image files in this package are SYNTHETIC, generated locally with fixed seeds 42 and 7. "
-        "They are not copied from GSBP-CP. The CC BY 4.0 GSBP-CP README is included only as a documented reference to a real mixed-format public dataset."
+        "The official UCI heart-disease.zip members are copied unchanged under source/. "
+        "processed.cleveland.data is also presented as three non-overlapping CSV partitions with a documented header. "
+        "No values were synthesized or altered; empty '?' values remain as published by UCI."
     )
-    return build_archive(entry, payload, "CLOUD_ALLOWED", note)
+    return build_archive(entry, payload, "LOCAL_ONLY", note, file_policies)
+
+
+BUILDERS = {
+    "secureDT_dataset_01_healthcare": build_healthcare,
+    "secureDT_dataset_02_medical_images": build_medical_images,
+    "secureDT_dataset_03_network_traffic": lambda entry: build_csv_sample(entry, "replay_attack.csv", "network"),
+    "secureDT_dataset_04_cybersecurity_logs": lambda entry: build_csv_sample(entry, "uav_ground_telemetry.csv", "cyber"),
+    "secureDT_dataset_05_tabular_data": build_iris,
+    "secureDT_dataset_06_image_classification": build_mnist,
+    "secureDT_dataset_07_text_processing": build_paws,
+    "secureDT_dataset_08_timeseries": build_bike,
+    "secureDT_dataset_09_sensor_telemetry": build_sensor,
+    "secureDT_dataset_10_heart_disease": build_heart,
+}
 
 
 def main():
-    builders = {
-        "secureDT_dataset_01_healthcare": build_healthcare,
-        "secureDT_dataset_02_medical_images": build_medical_images,
-        "secureDT_dataset_03_network_traffic": lambda entry: build_csv_sample(entry, "replay_attack.csv", "network"),
-        "secureDT_dataset_04_cybersecurity_logs": lambda entry: build_csv_sample(entry, "uav_ground_telemetry.csv", "cyber"),
-        "secureDT_dataset_05_tabular_data": build_iris,
-        "secureDT_dataset_06_image_classification": build_mnist,
-        "secureDT_dataset_07_text_processing": build_paws,
-        "secureDT_dataset_08_timeseries": build_bike,
-        "secureDT_dataset_09_sensor_telemetry": build_sensor,
-        "secureDT_dataset_10_mixed_formats": build_mixed,
-    }
     for entry in DATASETS:
-        builder = builders[entry["slug"]]
+        builder = BUILDERS[entry["slug"]]
         target = builder(entry)
         with zipfile.ZipFile(target) as archive:
             bad = archive.testzip()

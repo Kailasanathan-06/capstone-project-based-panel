@@ -11,15 +11,18 @@
 <div class="ds-page-header">
   <div>
     <h1>Dataset Library</h1>
-    <p>Ten verified public-source samples prepared for SecureDT extraction, partitioning, three-tier storage, scheduling, and security testing. Packages are real ZIP archives served from local storage after integrity validation.</p>
+    <p>Verified public-source datasets prepared for SecureDT extraction, partitioning, three-tier storage, scheduling, and security testing. Packages are real ZIP archives served from local storage after integrity validation.</p>
     <div class="ds-badge-row">
-      <span class="ds-badge green">10 VERIFIED ENTRIES</span>
+      <span class="ds-badge green">VERIFIED CATALOG</span>
       <span class="ds-badge">REAL DOWNLOADS</span>
       <span class="ds-badge slate">NO LOGIN REQUIRED AT SOURCE</span>
       <span class="ds-badge amber">LICENSE NOTICES RETAINED</span>
     </div>
   </div>
-  <a href="{% url 'storage_explorer' %}" class="ds-btn primary">Open Storage Explorer</a>
+  <div class="ds-badge-row">
+    <a href="{% url 'library_collection_manifest_api' %}" target="_blank" rel="noopener" class="ds-btn">Collection Manifest</a>
+    <a href="{% url 'storage_explorer' %}" class="ds-btn primary">Open Storage Explorer</a>
+  </div>
 </div>
 
 <div class="ds-toolbar">
@@ -62,6 +65,7 @@ window.SECUREDT_LIBRARY_URLS = {
   list: "{% url 'library_list_api' %}",
   detail: "/api/datasets/library/__SLUG__/",
   preview: "/api/datasets/library/__SLUG__/preview/",
+  manifest: "/api/datasets/library/__SLUG__/manifest/",
   download: "/api/datasets/library/__SLUG__/download/",
   import: "/api/datasets/library/__SLUG__/import/"
 };

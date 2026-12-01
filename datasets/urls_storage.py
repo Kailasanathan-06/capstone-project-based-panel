@@ -4,9 +4,11 @@ from . import views_storage as views
 
 urlpatterns = [
     path("library/", views.library_list_api, name="library_list_api"),
+    path("library-collection-manifest/", views.library_collection_manifest_api, name="library_collection_manifest_api"),
     path("library/<str:slug>/", views.library_detail_api, name="library_detail_api"),
     path("library/<str:slug>/download/", views.library_download_api, name="library_download_api"),
     path("library/<str:slug>/preview/", views.library_preview_api, name="library_preview_api"),
+    path("library/<str:slug>/manifest/", views.library_manifest_api, name="library_manifest_api"),
     path("library/<str:slug>/import/", views.library_import_api, name="library_import_api"),
     path("managed/upload/", views.managed_dataset_upload_api, name="managed_dataset_upload_api"),
     path("managed/", views.managed_dataset_list_api, name="managed_dataset_list_api"),

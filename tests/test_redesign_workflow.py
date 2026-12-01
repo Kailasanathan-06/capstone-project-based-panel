@@ -374,6 +374,43 @@ class RedesignWorkflowTests(TestCase):
         ]:
             self.assertContains(resp, needle)
 
+    def test_dataset_ingest_modal_is_responsive_and_closable(self):
+        resp = self.client.get('/digital-twin/')
+        self.assertEqual(resp.status_code, 200)
+        for needle in [
+            'id="dtw-upload-overlay" aria-hidden="true" hidden',
+            'type="button" id="dtw-close-upload" class="dtw-icon-btn" aria-label="Close dataset upload modal"',
+            'id="dtw-mode"',
+            'EXECUTION — backend placement',
+        ]:
+            self.assertContains(resp, needle)
+
+        css_path = Path(settings.BASE_DIR) / 'static' / 'css' / 'digital_twin_workspace.css'
+        workflow_path = Path(settings.BASE_DIR) / 'static' / 'js' / 'digital_twin' / 'workflow.js'
+        ui_panels_path = Path(settings.BASE_DIR) / 'static' / 'js' / 'digital_twin' / 'ui_panels.js'
+        css = css_path.read_text(encoding='utf-8')
+        workflow = workflow_path.read_text(encoding='utf-8')
+        ui_panels = ui_panels_path.read_text(encoding='utf-8')
+
+        for needle in [
+            'width: min(720px, 100%);',
+            'max-height: calc(100vh - 40px);',
+            'overflow-x: hidden;',
+            'grid-template-columns: repeat(2, minmax(0, 1fr));',
+            '.dtw-upload-grid select,',
+            'text-overflow: ellipsis;',
+            '@media (max-width: 650px)',
+        ]:
+            self.assertIn(needle, css)
+        for needle in [
+            "this.on('dtw-close-upload', 'click', function (event)",
+            'event.stopPropagation();',
+            "event.key !== 'Escape'",
+            'event.target !== this',
+        ]:
+            self.assertIn(needle, workflow)
+        self.assertIn("overlay.setAttribute('aria-hidden', open ? 'false' : 'true');", ui_panels)
+
     def test_digital_twin_page_loads_workflow_api_urls(self):
         resp = self.client.get('/digital-twin/')
         self.assertEqual(resp.status_code, 200)

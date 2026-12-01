@@ -246,7 +246,17 @@ export function setUploadStatus(message) {
 
 export function openUpload(open) {
   var overlay = document.getElementById('dtw-upload-overlay');
-  if (overlay) overlay.hidden = !open;
+  if (!overlay) return;
+  if (!open && overlay.contains(document.activeElement)) {
+    var opener = document.getElementById('dtw-open-upload');
+    if (opener) opener.focus({ preventScroll: true });
+  }
+  overlay.hidden = !open;
+  overlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (open) {
+    var closeButton = document.getElementById('dtw-close-upload');
+    if (closeButton) closeButton.focus({ preventScroll: true });
+  }
 }
 
 export function renderFinalReport(container, data, inspection, comparison) {

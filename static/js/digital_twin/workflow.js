@@ -172,9 +172,22 @@ export class WorkflowController {
     var self = this;
     this.on('dtw-open-upload', 'click', function () { openUpload(true); });
     this.on('dtw-panel-upload', 'click', function () { openUpload(true); });
-    this.on('dtw-close-upload', 'click', function () {
-      if (self.state.selectedDataset) openUpload(false);
-      else setUploadStatus('UPLOAD A DATASET TO BEGIN · OR SELECT AN EXISTING DATASET');
+    this.on('dtw-close-upload', 'click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      openUpload(false);
+    });
+    this.on('dtw-upload-overlay', 'click', function (event) {
+      if (event.target !== this) return;
+      var uploadButton = document.getElementById('dtw-upload-btn');
+      if ((uploadButton && uploadButton.disabled) || self.state.uploadId || self.state.demo) return;
+      openUpload(false);
+    });
+    document.addEventListener('keydown', function (event) {
+      var overlay = document.getElementById('dtw-upload-overlay');
+      if (event.key !== 'Escape' || !overlay || overlay.hidden) return;
+      event.preventDefault();
+      openUpload(false);
     });
     this.on('dtw-dropzone', 'click', function () { self.clickFileInput(); });
     this.on('dtw-dropzone', 'keydown', function (event) {
@@ -518,13 +531,34 @@ export class WorkflowController {
     }
   }
 
-  handleNodeSelect(node) {
+  handleNodeSelect(node, context) {
     showDetails(node);
     setStatusStrip('selected', display(node.label, node.id));
     if (node.id && node.id.indexOf('data:') === 0 && this.state.inspection) {
       var treeNode = this.findTreeNode(this.state.inspection.tree, node.id);
       if (treeNode) renderSelection(document.getElementById('dtw-selection'), treeNode, this.state.inspection);
     }
+    if (context && context.interaction) this.openStorageBrowserForNode(node);
+  }
+
+  openStorageBrowserForNode(node) {
+    var tier = {
+      LOCAL: 'LOCAL_STORAGE',
+      LOCAL_STORAGE: 'LOCAL_STORAGE',
+      MEC_STORAGE: 'MEC_STORAGE',
+      CLOUD: 'CLOUD_STORAGE',
+      CLOUD_STORAGE: 'CLOUD_STORAGE'
+    }[node.id];
+    if (!tier || !this.root.dataset.storageUrl) return;
+    var datasetId = '';
+    var selected = this.state.selectedDataset || {};
+    if (selected.execution_mode === 'EXECUTION' && selected.analysis_status === 'MANAGED_STORAGE') {
+      datasetId = selected.upload_id || '';
+    }
+    var url = this.root.dataset.storageUrl + '?tier=' + encodeURIComponent(tier);
+    if (datasetId) url += '&dataset=' + encodeURIComponent(datasetId);
+    window.open(url, '_blank', 'noopener');
+    this.logEvent('Opened ' + tier + ' storage browser');
   }
 
   findTreeNode(node, id) {

@@ -11,6 +11,7 @@ This module is safe offline: it only contains metadata. Large source files are
 downloaded by scripts/build_library_packages.py on explicit request.
 """
 
+import hashlib
 import json
 import zipfile
 from pathlib import Path
@@ -202,28 +203,25 @@ DATASETS = [
         "package_filename": "secureDT_dataset_09_sensor_telemetry.zip",
     },
     {
-        "slug": "secureDT_dataset_10_mixed_formats",
-        "name": "SecureDT Synthetic Mixed-Format Edge Workload",
-        "category": "Mixed Format",
+        "slug": "secureDT_dataset_10_heart_disease",
+        "name": "UCI Heart Disease (Cleveland processed)",
+        "category": "Clinical Tabular",
         "description": (
-            "Deterministically generated synthetic CSV/JSON/TXT/PNG workload for exercising mixed-format "
-            "partitioning and three-tier placement. The package includes the CC BY 4.0 GSBP-CP README as "
-            "a reference to a real mixed-format public dataset; no restricted data is copied."
+            "Real 303-record Cleveland heart-disease dataset distributed by the UCI Machine Learning Repository. "
+            "Original DATA/NAMES files are included unchanged, together with a documented derived CSV view and "
+            "provenance metadata. No synthetic records are generated."
         ),
-        "source_name": "SecureDT synthetic generator (seed 42); reference: Zenodo record 23198408",
-        "source_url": "https://zenodo.org/records/23198408",
-        "license_name": "Generated locally - research use; reference README CC BY 4.0",
+        "source_name": "UCI Machine Learning Repository (dataset 45)",
+        "source_url": "https://archive.ics.uci.edu/dataset/45/heart+disease",
+        "license_name": "CC BY 4.0",
         "license_url": "https://creativecommons.org/licenses/by/4.0/",
-        "usage_conditions": (
-            "Synthetic sample generated locally with fixed seed. Clearly labeled; not a copy of GSBP-CP. "
-            "Reference README is CC BY 4.0 with attribution retained."
-        ),
-        "file_formats": "CSV, JSON, TXT, PNG",
+        "usage_conditions": "CC BY 4.0: attribution required. Source files and citation are retained in the package.",
+        "file_formats": "DATA, NAMES, CSV",
         "distribution_mode": "PACKAGE",
-        "download_url": "",
-        "privacy_policy": "CLOUD_ALLOWED",
+        "download_url": "https://archive.ics.uci.edu/static/public/45/heart+disease.zip",
+        "privacy_policy": "LOCAL_ONLY",
         "suggested_partitions": ["PART-LOCAL", "PART-MEC", "PART-CLOUD"],
-        "package_filename": "secureDT_dataset_10_mixed_formats.zip",
+        "package_filename": "secureDT_dataset_10_heart_disease.zip",
     },
 ]
 
@@ -289,6 +287,13 @@ def serialize_entry(entry, db_entry=None):
     """Serialize a catalog entry for the Dataset Library API."""
     pkg = package_path(entry)
     available = pkg.is_file()
+    digest = ""
+    if available:
+        hasher = hashlib.sha256()
+        with open(pkg, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        digest = hasher.hexdigest()
     return {
         "slug": entry["slug"],
         "name": entry["name"],
@@ -308,5 +313,8 @@ def serialize_entry(entry, db_entry=None):
         "privacy_policy": entry["privacy_policy"],
         "verified_on": VERIFIED_ON,
         "package_available": available,
+        "availability_status": "AVAILABLE" if available else "SOURCE_ONLY",
+        "package_sha256": digest,
+        "manifest_endpoint": f"/api/datasets/library/{entry['slug']}/manifest/" if available else None,
         "download_endpoint": f"/api/datasets/library/{entry['slug']}/download/" if available else None,
     }

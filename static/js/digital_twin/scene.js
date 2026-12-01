@@ -335,7 +335,7 @@ export class TwinScene {
       if (!self.pointer || self.pointer.id !== event.pointerId) return;
       if (!self.pointer.moved) {
         var node = self.pick(event.clientX, event.clientY);
-        if (node) self.select(node.id);
+        if (node) self.select(node.id, { interaction: true });
       }
       self.pointer = null;
     });
@@ -541,7 +541,7 @@ export class TwinScene {
     this.needsRender = true;
   }
 
-  select(id) {
+  select(id, context) {
     var record = this.nodes.get(id);
     this.selectedId = record ? id : null;
     this.nodes.forEach(function (item) {
@@ -552,7 +552,7 @@ export class TwinScene {
       if (record) this.selectionRing.position.set(record.position.x, record.position.y, record.position.z);
     }
     this.needsRender = true;
-    if (record) this.onSelect(record.data);
+    if (record) this.onSelect(record.data, context);
   }
 
   focus(id) {
@@ -800,8 +800,8 @@ export class TwinScene {
         if (!collision) break;
         y -= 23;
       }
-      var left = Math.max(width / 2 + 6, Math.min(this.width - width / 2 - 6, point.x));
-      var top = Math.max(24, Math.min(this.height - 6, y));
+      var left = Math.max(width / 2 + 6, Math.min(self.width - width / 2 - 6, point.x));
+      var top = Math.max(24, Math.min(self.height - 6, y));
       placed.push({ x: left, y: top, width: width });
       node.label.style.display = 'block';
       node.label.style.left = left + 'px';

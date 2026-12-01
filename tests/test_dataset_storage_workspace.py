@@ -152,6 +152,10 @@ class DatasetLibraryWorkspaceTests(TestCase):
         self.assertTrue(zipfile.is_zipfile(io.BytesIO(streamed_content(download))))
         self.assertTrue(DatasetAccessLog.objects.filter(user=user, action="LIBRARY_DOWNLOAD").exists())
 
+        manifest = self.client.get(reverse("library_manifest_api", args=[entry["slug"]]))
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.json()["manifest"]["schema"], "securedt.dataset.v1")
+
 
 class ManagedDatasetStorageTests(TestCase):
     def setUp(self):
@@ -350,3 +354,36 @@ class ManagedDatasetStorageTests(TestCase):
         for url in (reverse("api_storage_tiers"), reverse("managed_dataset_list_api")):
             response = self.client.get(url)
             self.assertIn(response.status_code, (401, 403))
+
+    def test_managed_dataset_drives_digital_twin_dataset_and_inspection_apis(self):
+        archive_bytes, _ = build_test_archive()
+        with isolated_storage():
+            dataset = ingest_zip(archive_bytes, "managed_twin.zip", owner=self.user, source_ip="127.0.0.1")
+            self.client.force_login(self.user)
+
+            listing = self.client.get(reverse("api_dataset_workflow_datasets")).json()
+            record = next(item for item in listing["datasets"] if item["upload_id"] == dataset.dataset_id)
+            self.assertEqual(record["report_id"], dataset.dataset_id)
+            self.assertEqual(record["analysis_status"], "MANAGED_STORAGE")
+            self.assertEqual(record["execution_mode"], "EXECUTION")
+            self.assertTrue(record["report_available"])
+
+            inspection = self.client.get(
+                reverse("api_dataset_workflow_inspect"), {"report_id": dataset.dataset_id}
+            )
+            self.assertEqual(inspection.status_code, 200)
+            data = inspection.json()
+            self.assertEqual(data["execution_mode"], "EXECUTION")
+            self.assertEqual(data["allocation"]["label"], "ACTUAL STORAGE DISTRIBUTION")
+            self.assertFalse(data["allocation"]["simulated"])
+            self.assertEqual(data["stats"]["total_files"], dataset.total_files)
+            self.assertEqual(len(data["dataset_scheduling"]), dataset.total_files)
+            raw = inspection.content.decode("utf-8")
+            for forbidden in ["original_zip_path", "sha256_checksum", "C:\\", "/srv/"]:
+                self.assertNotIn(forbidden, raw)
+
+            confirm = self.client.post(
+                reverse("api_dataset_allocation_confirm"), {"report_id": dataset.dataset_id}
+            )
+            self.assertEqual(confirm.status_code, 200)
+            self.assertFalse(confirm.json()["simulated"])

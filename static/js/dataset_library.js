@@ -80,7 +80,8 @@
           '<button class="ds-btn primary" type="button" data-action="download" data-slug="' + entry.slug + '"' + (entry.package_available ? '' : ' disabled') + '>Download ZIP</button>' +
           '<button class="ds-btn" type="button" data-action="preview" data-slug="' + entry.slug + '">Preview</button>' +
           '<button class="ds-btn" type="button" data-action="details" data-slug="' + entry.slug + '">Details</button>' +
-          '<button class="ds-btn" type="button" data-action="import" data-slug="' + entry.slug + '"' + (entry.package_available ? '' : ' disabled') + '>Use in SecureDT</button>' +
+          '<button class="ds-btn" type="button" data-action="manifest" data-slug="' + entry.slug + '"' + (entry.package_available ? '' : ' disabled') + '>View Manifest</button>' +
+          '<button class="ds-btn" type="button" data-action="import" data-slug="' + entry.slug + '"' + (entry.package_available ? '' : ' disabled') + '>Upload to SecureDT</button>' +
           '<a class="ds-btn" href="' + escapeHtml(entry.source_url) + '" target="_blank" rel="noopener noreferrer">Official source</a>' +
         '</div>';
       grid.appendChild(card);
@@ -130,14 +131,18 @@
         '<span>Usage conditions</span><span>' + escapeHtml(data.usage_conditions) + '</span>' +
         '<span>Formats</span><span>' + escapeHtml(data.file_formats) + '</span>' +
         '<span>Package</span><span>' + escapeHtml(data.package_filename || 'source link only') + ' (' + formatBytes(data.approximate_size_bytes) + ', ' + data.file_count + ' entries)</span>' +
+        '<span>Availability</span><span>' + escapeHtml(data.availability_status || 'UNKNOWN') + '</span>' +
+        '<span>Package SHA-256</span><span>' + escapeHtml(data.package_sha256 || 'Not available') + '</span>' +
         '<span>Privacy policy</span><span>' + escapeHtml(data.privacy_policy) + '</span>' +
         '<span>Direct source file</span><span>' + (data.download_url ? '<a href="' + escapeHtml(data.download_url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(data.download_url) + '</a>' : 'Not published') + '</span>' +
       '</div>' +
       '<h3 style="font-size:0.95rem;margin:18px 0 10px">Safe package preview</h3>' + previewHtml(data.preview);
     modalFooter.innerHTML =
+      '<button class="ds-btn" type="button" id="ds-detail-manifest"' + (data.package_available ? '' : ' disabled') + '>View Manifest</button>' +
       '<button class="ds-btn" type="button" id="ds-detail-import"' + (data.package_available ? '' : ' disabled') + '>Import and allocate</button>' +
       '<button class="ds-btn primary" type="button" id="ds-detail-download"' + (data.package_available ? '' : ' disabled') + '>Download ZIP</button>';
     modal.classList.add("open");
+    document.getElementById("ds-detail-manifest").addEventListener("click", function () { viewManifest(slug); });
     document.getElementById("ds-detail-import").addEventListener("click", function () { importDataset(slug); });
     document.getElementById("ds-detail-download").addEventListener("click", function () { downloadDataset(slug, data.package_filename); });
   }
@@ -192,6 +197,10 @@
     }
   }
 
+  function viewManifest(slug) {
+    window.open(urlFor("manifest", slug), "_blank", "noopener");
+  }
+
   async function importDataset(slug) {
     const status = document.getElementById("status-" + slug);
     if (status) status.textContent = "IMPORTING - extracting and placing files...";
@@ -217,6 +226,7 @@
     if (action === "download") downloadDataset(slug);
     if (action === "preview") openDetails(slug);
     if (action === "details") openDetails(slug);
+    if (action === "manifest") viewManifest(slug);
     if (action === "import") importDataset(slug);
   });
 

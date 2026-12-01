@@ -16,6 +16,7 @@
   data-upload-url="{% url 'api_upload_dataset' %}"
   data-demo-url="{% url 'api_upload_demo_zip' %}"
   data-datasets-url="{% url 'api_dataset_workflow_datasets' %}"
+  data-storage-url="{% url 'storage_explorer' %}"
   data-inspect-url="{% url 'api_dataset_workflow_inspect' %}"
   data-confirm-url="{% url 'api_dataset_allocation_confirm' %}"
   data-mitigate-url="{% url 'digital_twin_mitigate' %}"
@@ -245,7 +246,7 @@
     <div><span>Security</span><strong id="dtw-status-security">ENCRYPTION NOT VERIFIED</strong></div>
   </footer>
 
-  <div class="dtw-upload-overlay" id="dtw-upload-overlay">
+  <div class="dtw-upload-overlay" id="dtw-upload-overlay" aria-hidden="true" hidden>
     <section class="dtw-upload-card" role="dialog" aria-modal="true" aria-labelledby="dtw-upload-title">
       <div class="dtw-upload-head">
         <div>
@@ -253,7 +254,7 @@
           <h2 id="dtw-upload-title">Upload Dataset ZIP</h2>
           <p>Validate, extract, and analyze a dataset inside the existing SecureDT pipeline.</p>
         </div>
-        <button type="button" id="dtw-close-upload" class="dtw-icon-btn" aria-label="Close upload panel">×</button>
+        <button type="button" id="dtw-close-upload" class="dtw-icon-btn" aria-label="Close dataset upload modal" title="Close dataset upload modal">×</button>
       </div>
 
         <div class="dtw-history-pick">

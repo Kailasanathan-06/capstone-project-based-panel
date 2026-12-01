@@ -66,7 +66,12 @@
   }
 
   function replaceUrl(template, value) {
-    return template.replace("__DATASET__", encodeURIComponent(value || "")).replace("__FILE__", encodeURIComponent(value || "")).replace("__PART__", encodeURIComponent(value || ""));
+    const encoded = encodeURIComponent(value || "");
+    return template
+      .replace("__DATASET__", encoded)
+      .replace("__FILE__", encoded)
+      .replace("__PART__", encoded)
+      .replace("__TIER__", encoded);
   }
 
   async function loadDatasets() {

@@ -116,8 +116,22 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
+            "OPTIONS": {
+                "timeout": 30,  # seconds before raising OperationalError
+            },
         }
     }
+    # Apply WAL mode and other pragmas at connection time
+    from django.db.backends.signals import connection_created
+    from django.dispatch import receiver
+
+
+    @receiver(connection_created)
+    def _set_sqlite_pragma(sender, connection, **kwargs):
+        with connection.cursor() as cursor:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA cache_size=-64000")  # 64MB cache
 
 
 

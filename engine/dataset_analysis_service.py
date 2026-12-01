@@ -159,6 +159,15 @@ def classify_workload_file(filename: str, declared_source: Optional[str] = None)
                 "rationale": f"Explicitly mapped to Cloud Storage based on declared source manifest identifier '{declared_source}'."
             }
 
+    return {
+        "tier": "LOCAL_STORAGE",
+        "tier_name": "Hospital Local Storage (On-Premises Secure Vault)",
+        "policy": "LOCAL_ONLY",
+        "category": "Unclassified Workload",
+        "rationale": "No explicit classification signal detected; defaulted to the most restrictive on-premises tier for safety.",
+    }
+
+
 def detect_dependency_cycle(tasks: List[Dict[str, Any]]) -> Optional[List[str]]:
     """
     Detects circular dependencies in task graphs using depth-first search.
@@ -196,6 +205,96 @@ def detect_dependency_cycle(tasks: List[Dict[str, Any]]) -> Optional[List[str]]:
             if found_cycle:
                 return found_cycle
     return None
+
+
+LIBRARY_MANIFEST_SCHEMA = "securedt.dataset.v1"
+PARTITION_TYPE_MAP = {
+    "PART-LOCAL": "local",
+    "PART-MEC": "mec",
+    "PART-CLOUD": "cloud",
+}
+
+
+def is_library_manifest(manifest_data: Any) -> bool:
+    """Detects the dataset-library manifest format (securedt.dataset.v1)."""
+    if not isinstance(manifest_data, dict):
+        return False
+    if str(manifest_data.get("schema", "")).strip().lower() == LIBRARY_MANIFEST_SCHEMA:
+        return True
+    return (
+        "dataset_id" in manifest_data
+        and "scenario_id" not in manifest_data
+        and ("files" in manifest_data or "partitions" in manifest_data)
+    )
+
+
+def normalize_library_manifest(manifest_data: Dict[str, Any], file_meta: Dict[str, Any]) -> None:
+    """
+    Converts a dataset-library manifest into the workload schema expected by the
+    upload pipeline (scenario_id + Local/MEC/Cloud resources) and records the
+    per-file privacy policy/category metadata for inventory classification.
+    """
+    if not is_library_manifest(manifest_data):
+        return
+
+    if "scenario_id" not in manifest_data:
+        manifest_data["scenario_id"] = str(manifest_data.get("dataset_id") or "library_dataset")
+
+    existing = manifest_data.get("resources")
+    if not isinstance(existing, list) or len(existing) < 3:
+        resources = []
+        seen = set()
+
+        def add_resource(resource_type: str, partition: Optional[Dict[str, Any]] = None):
+            resource_type = resource_type.lower()
+            if resource_type in seen:
+                return
+            seen.add(resource_type)
+            partition = partition or {}
+            resources.append(
+                {
+                    "resource_id": partition.get("partition_id") or resource_type.upper(),
+                    "resource_name": partition.get("name") or f"{resource_type.title()} tier",
+                    "resource_type": resource_type,
+                }
+            )
+
+        for partition in manifest_data.get("partitions") or []:
+            if not isinstance(partition, dict):
+                continue
+            partition_id = str(partition.get("partition_id", "")).upper()
+            destination = str(partition.get("suggested_destination", "")).upper()
+            resource_type = PARTITION_TYPE_MAP.get(partition_id, "")
+            if not resource_type:
+                if "LOCAL" in destination:
+                    resource_type = "local"
+                elif "MEC" in destination:
+                    resource_type = "mec"
+                elif "CLOUD" in destination:
+                    resource_type = "cloud"
+            if resource_type:
+                add_resource(resource_type, partition)
+
+        for resource_type in ("local", "mec", "cloud"):
+            add_resource(resource_type)
+
+        manifest_data["resources"] = resources
+
+    for item in manifest_data.get("files") or []:
+        if not isinstance(item, dict):
+            continue
+        path = str(item.get("path") or "")
+        if not path:
+            continue
+        meta = {
+            "privacy_policy": item.get("privacy_policy") or "",
+            "category": item.get("category") or "",
+            "storage_destination": item.get("storage_destination") or "",
+        }
+        file_meta[path] = meta
+        base_name = Path(path).name
+        if base_name:
+            file_meta.setdefault(base_name, meta)
 
 
 def validate_manifest_schema(manifest_data: Any) -> None:
@@ -480,6 +579,7 @@ def process_zip_dataset_upload(
     # -------------------------------------------------------------------------
     set_stage(2, "RUNNING", "Cataloging archive contents and parsing manifests...")
     manifest_data = custom_manifest or {}
+    manifest_file_meta = {}
     task_metadata = {}
     inventory_items = []
     timeout_warnings = []
@@ -494,6 +594,7 @@ def process_zip_dataset_upload(
                 if base_name in ("manifest.json", "dataset_manifest.json"):
                     try:
                         manifest_data = json.loads(z.read(entry).decode("utf-8"))
+                        normalize_library_manifest(manifest_data, manifest_file_meta)
                         validate_manifest_schema(manifest_data)
                     except ValueError as ve:
                         raise ve
@@ -562,11 +663,11 @@ def process_zip_dataset_upload(
 
                 rel_path_lower = entry.filename.lower().replace("\\", "/")
                 declared_src = ""
-                if rel_path_lower.startswith("local/"):
+                if rel_path_lower.startswith(("local/", "local_partition/")):
                     declared_src = "LOCAL-01"
-                elif rel_path_lower.startswith("mec/"):
+                elif rel_path_lower.startswith(("mec/", "mec_partition/")):
                     declared_src = "MEC-01"
-                elif rel_path_lower.startswith("cloud/"):
+                elif rel_path_lower.startswith(("cloud/", "cloud_partition/")):
                     declared_src = "CLOUD-01"
 
                 # Match with tasks if available
@@ -576,7 +677,14 @@ def process_zip_dataset_upload(
                         matched_task = t
                         break
 
-                meta = manifest_data.get(raw_filename) or manifest_data.get(entry.filename) or matched_task or {}
+                meta = (
+                    manifest_file_meta.get(entry.filename)
+                    or manifest_file_meta.get(raw_filename)
+                    or manifest_data.get(raw_filename)
+                    or manifest_data.get(entry.filename)
+                    or matched_task
+                    or {}
+                )
                 if not declared_src:
                     declared_src = meta.get("source_device") or meta.get("source_resource") or meta.get("intended_resource") or ""
 

@@ -864,7 +864,8 @@ def _verify_authenticode_signature(exe_path: Path) -> dict:
         "Signer=$(if($s.SignerCertificate){$s.SignerCertificate.Subject}else{$null}); "
         "Issuer=$(if($s.SignerCertificate){$s.SignerCertificate.Issuer}else{$null}); "
         "NotAfter=$(if($s.SignerCertificate){$s.SignerCertificate.NotAfter.ToString('o')}else{$null}); "
-        "TimestampPresent=[bool]$s.TimeStamperCertificate } | ConvertTo-Json -Compress"
+        "TimestampPresent=[bool]$s.TimeStamperCertificate; "
+        "TimestampNotAfter=$(if($s.TimeStamperCertificate){$s.TimeStamperCertificate.NotAfter.ToString('o')}else{$null}) } | ConvertTo-Json -Compress"
     )
     env = {**os.environ, "SECUREDT_SIG_PATH": str(exe_path)}
     try:
@@ -875,21 +876,21 @@ def _verify_authenticode_signature(exe_path: Path) -> dict:
         if out.stdout.strip():
             lines = out.stdout.strip().splitlines()
             data = json.loads(lines[-1])
-            result.status = data.get("Status") or "unknown"
-            result.publisher = data.get("Signer")
-            result.valid = (result.status == "Valid")
-            if data.get("NotAfter"):
+            result["status"] = data.get("Status") or "unknown"
+            result["publisher"] = data.get("Signer")
+            result["valid"] = (result["status"] == "Valid")
+            if data.get("TimestampNotAfter"):
                 from datetime import datetime, timezone
-                nt = datetime.fromisoformat(data["NotAfter"])
-                result.timestamp_valid = nt > datetime.now(timezone.utc)
+                nt = datetime.fromisoformat(data["TimestampNotAfter"])
+                result["timestamp_valid"] = nt > datetime.now(timezone.utc)
             else:
-                result.timestamp_valid = False
-                result.error = "No timestamp information"
+                result["timestamp_valid"] = False
+                if result["valid"]:
+                    result["error"] = "No timestamp information"
     except Exception as e:
-        result.error = f"Authenticode verification failed: {str(e)}"
+        result["error"] = f"Authenticode verification failed: {str(e)}"
 
     return result
-}
 
 
 def edge_agent_release_info():
@@ -915,11 +916,11 @@ def edge_agent_release_info():
     sig_info = _verify_authenticode_signature(exe_path)
 
     # Determine overall signature status
-    if sig_info.valid and sig_info.status == "Valid":
+    if sig_info.get("valid") and sig_info.get("status") == "Valid":
         signature_status = "Valid"
         signed_valid = True
-        publisher = sig_info.publisher
-        timestamp_valid = sig_info.timestamp_valid
+        publisher = sig_info.get("publisher")
+        timestamp_valid = sig_info.get("timestamp_valid")
     elif manifest.get("signature_status", "").startswith("Valid"):
         # Fall back to manifest claim if the actual file cannot be verified
         signature_status = manifest.get("signature_status")
@@ -969,14 +970,9 @@ def download_edge_agent_exe(request):
             "release/release_manifest.json; refusing to serve it.",
             status=503, content_type="text/plain",
         )
-    # Additional Authenticode check: refuse to serve if signature is explicitly invalid
-    if info["signature_status"] == "UNSIGNED (NotSigned)":
-        return HttpResponse(
-            "Release artifact is not Authenticode-signed. "
-            "Download may be blocked by Smart App Control or SmartScreen. "
-            "This download is only available for verified production releases.",
-            status=503, content_type="text/plain",
-        )
+    # Serve the exact bytes even for an unsigned development build, but
+    # report the signature status honestly in the headers below -- never
+    # present an unsigned artifact as a verified production release.
     exe_path = Path(info["path"])
     with open(exe_path, "rb") as handle:
         if handle.read(2) != b"MZ":

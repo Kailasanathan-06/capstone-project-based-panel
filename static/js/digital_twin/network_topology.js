@@ -42,6 +42,8 @@ export function buildNetwork(data) {
     id: 'CENTRAL',
     label: 'SecureDT Central Server',
     type: 'server',
+    hoverType: 'central-server',
+    resourceId: 'CENTRAL',
     shape: 'server',
     status: display(server.status, 'ONLINE').toLowerCase(),
     color: COLORS.central,
@@ -83,6 +85,8 @@ export function buildNetwork(data) {
       id: id,
       label: label,
       type: 'storage',
+      hoverType: 'storage',
+      resourceId: tier.destination_id,
       shape: tier.destination_type === 'CLOUD' ? 'cloud' : 'storage',
       status: online ? 'online' : 'offline',
       color: statusColor(online, color),
@@ -138,6 +142,8 @@ export function buildNetwork(data) {
       id: device.device_id,
       label: device.device_id,
       type: 'mec',
+      hoverType: 'mec-device',
+      resourceId: device.device_id,
       shape: 'server',
       status: online ? 'online' : 'offline',
       color: statusColor(online, COLORS.mec),
@@ -249,10 +255,12 @@ export function buildNetwork(data) {
     });
   });
 
-  nodes.push({
-    id: 'ATTACKER',
-    label: 'SIMULATED ATTACKER',
-    type: 'attacker',
+    nodes.push({
+      id: 'ATTACKER',
+      label: 'SIMULATED ATTACKER',
+      type: 'attacker',
+      hoverType: 'attacker',
+      resourceId: 'ATTACKER',
     shape: 'attacker',
     status: 'simulated',
     color: COLORS.attacker,

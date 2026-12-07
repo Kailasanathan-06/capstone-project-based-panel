@@ -6,7 +6,7 @@
 {% block page_crumb %}Digital Twin Workspace{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261122-v1">
+<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261207-hover-v1">
 {% endblock %}
 
 {% block content %}
@@ -22,6 +22,7 @@
   data-mitigate-url="{% url 'digital_twin_mitigate' %}"
   data-schedule-url="{% url 'digital_twin_schedule' %}"
   data-security-url="{% url 'digital_twin_security' %}"
+  data-hover-url="{% url 'digital_twin_hover' %}"
   data-stage="upload"
   data-upload-id=""
   data-report-id="">
@@ -64,6 +65,8 @@
     <section class="dtw-viewport" id="dtw-viewport" tabindex="0" aria-label="Interactive 3D Digital Twin network">
       <canvas id="dtw-canvas"></canvas>
       <div class="dtw-labels" id="dtw-labels" aria-hidden="true"></div>
+      <div class="dtw-hover-card" id="dtw-hover-card" role="tooltip" hidden></div>
+      <div class="sr-only dtw-sr-only" id="dtw-hover-live" aria-live="polite"></div>
       <div class="dtw-fallback-note" id="dtw-fallback-note" hidden>2D fallback active. All node details remain available in the details panel.</div>
 
       <div class="dtw-viewport-head">
@@ -82,7 +85,7 @@
         <span><i class="dtw-key dtw-key-attacker"></i>Simulated attacker</span>
       </div>
 
-      <div class="dtw-viewport-hint" id="dtw-viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Click a node for details</div>
+      <div class="dtw-viewport-hint" id="dtw-viewport-hint">Drag to orbit · Shift+drag to pan · Scroll to zoom · Hover for live details · Click for panel · Tab cycles nodes</div>
     </section>
 
     <aside class="dtw-context" id="dtw-context" aria-live="polite">
@@ -308,5 +311,5 @@
 
 {% block extra_js %}
 <script src="{% static 'vendor/three.min.js' %}"></script>
-<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261122-v1"></script>
+<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261207-hover-v1"></script>
 {% endblock %}

@@ -807,6 +807,666 @@ class DigitalTwinViewSet(viewsets.ViewSet):
             }
         )
 
+    def hover_details(self, request):
+        """Read-only, dataset-scoped hover information for every 3D object.
+
+        Every value comes from existing SecureDT records (MEC agents and
+        heartbeats, storage destinations, inventory/replica rows, tasks and
+        audit events). Missing telemetry is reported as ``Unknown``; nothing
+        is invented. Secrets, checksums, credentials and filesystem paths are
+        never included.
+        """
+        import json
+        import platform
+        from collections import Counter
+        from pathlib import Path
+
+        from django.db.models import Count, Sum
+        from django.utils import timezone
+
+        from datasets.models import (
+            DatasetAnalysisReport,
+            DatasetInventoryItem,
+            DatasetStorageReplica,
+            DatasetUpload,
+            FileTransferRecord,
+            ManagedDataset,
+            SecurityAuditEvent,
+            StorageDestination,
+        )
+        from mec_manager.services import is_connected_mec, refresh_mec_status
+        from mec_manager.models import MECAgent
+
+        def _fb(value):
+            if value is None:
+                return "Unknown"
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return "Unknown"
+            if number < 0:
+                return "Unknown"
+            for unit in ("B", "KB", "MB", "GB", "TB"):
+                if number < 1024 or unit == "TB":
+                    return f"{number:.0f} {unit}" if unit == "B" else f"{number:.1f} {unit}"
+                number /= 1024
+            return "Unknown"
+
+        def _iso(value):
+            return value.isoformat() if value else None
+
+        def _rows(*pairs):
+            return [[str(k), "Unknown" if v in (None, "") else v] for k, v in pairs]
+
+        def _sec(title, rows):
+            return {"title": title, "rows": rows}
+
+        def _safe_rel(value):
+            text = str(value or "").replace("\\", "/").strip()
+            parts = [p for p in text.split("/") if p not in ("", ".", "..")]
+            return "/".join(parts)
+
+        def _base(value):
+            return _safe_rel(value).rsplit("/", 1)[-1] or "Unknown"
+
+        refresh_mec_status()
+        generated_at = timezone.now()
+        twin_states = DigitalTwin().states()
+        state_by_id = {r["resource_id"]: r for r in twin_states}
+        timeout = 30
+        try:
+            from django.conf import settings as _dj_settings
+
+            timeout = getattr(_dj_settings, "HEARTBEAT_TIMEOUT_SECONDS", 30)
+        except Exception:
+            pass
+
+        # ------------------------------------------------------------------
+        # Resolve the selected dataset (upload_id / report_id / dataset_id).
+        # No parameter -> no dataset is assumed (never default to "latest").
+        # ------------------------------------------------------------------
+        upload_id = str(request.query_params.get("upload_id") or request.query_params.get("dataset_id") or "").strip()
+        report_id = str(request.query_params.get("report_id") or "").strip()
+        upload = None
+        report = None
+        managed = None
+        if report_id:
+            report = DatasetAnalysisReport.objects.filter(report_id=report_id).select_related("upload").first()
+            if report:
+                upload = report.upload
+        if upload is None and upload_id:
+            upload = DatasetUpload.objects.filter(upload_id=upload_id).first()
+            if upload:
+                report = DatasetAnalysisReport.objects.filter(upload=upload).first()
+        if upload is None and report is None and upload_id:
+            candidate = ManagedDataset.objects.filter(dataset_id=upload_id).first()
+            if candidate is not None and request.user.is_authenticated and (
+                request.user.is_staff or candidate.owner_id == request.user.id
+            ):
+                managed = candidate
+
+        inventory = []
+        if managed is not None:
+            from datasets.views_pages import _managed_inventory
+
+            inventory = _managed_inventory(managed)
+        elif upload is not None:
+            parsed = []
+            if report is not None and report.inventory_json:
+                try:
+                    raw = json.loads(report.inventory_json)
+                    if isinstance(raw, list):
+                        parsed = raw
+                except (ValueError, TypeError):
+                    parsed = []
+            if parsed:
+                for item in parsed:
+                    inventory.append({
+                        "file_name": _base(item.get("file_name") or item.get("relative_path")),
+                        "relative_path": _safe_rel(item.get("relative_path") or item.get("file_name")),
+                        "size": max(0, int(item.get("size") or 0)),
+                        "format": (item.get("format") or "UNKNOWN").upper(),
+                        "category": item.get("category") or "UNCLASSIFIED",
+                        "privacy_policy": item.get("privacy_policy") or "UNKNOWN",
+                        "selected_destination": item.get("selected_destination") or "UNASSIGNED",
+                        "status": item.get("status") or "UNKNOWN",
+                    })
+            else:
+                for item in DatasetInventoryItem.objects.filter(upload=upload).order_by("relative_path"):
+                    inventory.append({
+                        "file_name": _base(item.file_name),
+                        "relative_path": _safe_rel(item.relative_path),
+                        "size": max(0, int(item.file_size or 0)),
+                        "format": (item.format or "UNKNOWN").upper(),
+                        "category": item.detected_category or "UNCLASSIFIED",
+                        "privacy_policy": item.privacy_policy or "UNKNOWN",
+                        "selected_destination": item.selected_destination or "UNASSIGNED",
+                        "status": item.status or "UNKNOWN",
+                    })
+
+        # Partition grouping mirrors _dataset_partitions (top-level folder).
+        partition_by_folder = {}
+        tier_partitions = {}
+        for index, folder in enumerate(sorted({_safe_rel(i["relative_path"]).split("/")[0] or "ROOT" if "/" in _safe_rel(i["relative_path"]) else "ROOT" for i in inventory}), start=1):
+            partition_by_folder[folder] = f"P-{index:02d}"
+        for item in inventory:
+            rel = _safe_rel(item["relative_path"])
+            folder = rel.split("/")[0] if "/" in rel else "ROOT"
+            item["partition_id"] = partition_by_folder.get(folder, "Unknown")
+            tier_partitions.setdefault(item["selected_destination"], set()).add(item["partition_id"])
+
+        destinations = {d.destination_id: d for d in StorageDestination.objects.all()}
+        selected_alloc = {}
+        for tier_id in sorted(set(destinations) | {i["selected_destination"] for i in inventory}):
+            files = [i for i in inventory if i["selected_destination"] == tier_id]
+            stored = [i for i in files if i["status"] in ("STORED_AND_VERIFIED", "VERIFIED")]
+            selected_alloc[tier_id] = {
+                "assigned_files": len(files),
+                "assigned_bytes": sum(i["size"] for i in files),
+                "stored_files": len(stored),
+                "stored_bytes": sum(i["size"] for i in stored),
+                "partitions": sorted(tier_partitions.get(tier_id, [])),
+                "formats": [name for name, _c in Counter(i["format"] for i in files).most_common(5)],
+            }
+        stored_total = sum(v["stored_files"] for v in selected_alloc.values())
+
+        selected_dataset = None
+        if managed is not None:
+            selected_dataset = {
+                "dataset_id": managed.dataset_id,
+                "upload_id": managed.dataset_id,
+                "report_id": managed.dataset_id,
+                "dataset_name": managed.name,
+                "file_name": managed.original_zip_name or "Unknown",
+                "status": managed.status,
+                "analysis_status": "MANAGED_STORAGE",
+                "execution_mode": "EXECUTION",
+                "total_files": managed.total_files or len(inventory),
+                "total_size_bytes": managed.total_bytes or sum(i["size"] for i in inventory),
+                "partition_count": len(partition_by_folder),
+                "pending_allocation": stored_total == 0,
+                "updated_at": _iso(managed.updated_at),
+            }
+        elif upload is not None:
+            selected_dataset = {
+                "dataset_id": upload.upload_id,
+                "upload_id": upload.upload_id,
+                "report_id": report.report_id if report else None,
+                "dataset_name": Path(upload.file_name).stem or upload.file_name,
+                "file_name": upload.file_name,
+                "status": upload.status,
+                "analysis_status": "COMPLETED" if report else upload.status,
+                "execution_mode": upload.execution_mode,
+                "total_files": upload.total_files_count or len(inventory),
+                "total_size_bytes": upload.total_uncompressed_bytes or sum(i["size"] for i in inventory),
+                "partition_count": len(partition_by_folder),
+                "pending_allocation": stored_total == 0,
+                "updated_at": _iso(upload.uploaded_at),
+            }
+
+        # Transfers for the selected dataset (same ids the inspect API mints).
+        transfer_states = {
+            "SIMULATED": "PROPOSED", "RECOMMENDED": "PROPOSED", "VERIFIED": "COMPLETED",
+            "STORED_AND_VERIFIED": "COMPLETED", "UNASSIGNED": "BLOCKED",
+            "BLOCKED_BY_POLICY": "BLOCKED", "FAILED": "FAILED", "PROPOSED": "PROPOSED",
+            "COMPLETED": "COMPLETED", "BLOCKED": "BLOCKED",
+        }
+        managed_records = {}
+        if managed is not None:
+            for record in FileTransferRecord.objects.filter(dataset=managed).order_by("-started_at"):
+                if record.file_id and record.file_id not in managed_records:
+                    managed_records[record.file_id] = record
+        transfers = []
+        if selected_dataset is not None:
+            id_prefix = (report.report_id if report else selected_dataset["upload_id"]) or ""
+            recorded_at = _iso(report.created_at) if report else selected_dataset["updated_at"]
+            for index, item in enumerate(inventory, start=1):
+                entry = {
+                    "transfer_id": f"{id_prefix}-FILE-{index:03d}",
+                    "label": item["file_name"],
+                    "file_name": item["file_name"],
+                    "format": item["format"],
+                    "size_bytes": item["size"],
+                    "source": "CENTRAL",
+                    "destination": item["selected_destination"],
+                    "state": transfer_states.get(item["status"], "PROPOSED"),
+                    "privacy_policy": item["privacy_policy"],
+                    "partition_id": item["partition_id"],
+                    "dataset_id": selected_dataset["dataset_id"],
+                    "recorded_at": recorded_at,
+                    "started_at": None,
+                    "completed_at": None,
+                }
+                if managed is not None:
+                    mf = next((f for f in managed.files.all() if _safe_rel(f.relative_path) == item["relative_path"]), None)
+                    if mf is not None:
+                        entry["partition_id"] = mf.partition.partition_id if mf.partition_id else item["partition_id"]
+                        rec = managed_records.get(mf.pk)
+                        if rec is not None:
+                            entry["transfer_id"] = rec.transfer_id
+                            entry["source"] = rec.source_tier or "CENTRAL"
+                            entry["destination"] = rec.destination_tier or item["selected_destination"]
+                            entry["state"] = rec.status or entry["state"]
+                            entry["started_at"] = _iso(rec.started_at)
+                            entry["completed_at"] = _iso(rec.completed_at)
+                            entry["recorded_at"] = _iso(rec.started_at)
+                transfers.append(entry)
+
+        # ------------------------------------------------------------------
+        # Overall (all-dataset) tier aggregates from persisted rows only.
+        # ------------------------------------------------------------------
+        tier_inventory = {}
+        for row in (
+            DatasetInventoryItem.objects.exclude(selected_destination="UNASSIGNED")
+            .values("selected_destination")
+            .annotate(count=Count("id"), total=Sum("file_size"))
+        ):
+            tier_inventory[row["selected_destination"]] = row
+        tier_formats = {}
+        tier_folders = {}
+        tier_dataset_names = {}
+        for tier_id in destinations:
+            tier_formats[tier_id] = [
+                r["format"] for r in DatasetInventoryItem.objects.filter(selected_destination=tier_id)
+                .values("format").annotate(c=Count("id")).order_by("-c")[:5] if r["format"]
+            ]
+            folders = Counter()
+            for rel in DatasetInventoryItem.objects.filter(selected_destination=tier_id).values_list("relative_path", flat=True)[:500]:
+                clean = _safe_rel(rel)
+                folders[clean.split("/")[0] if "/" in clean else "ROOT"] += 1
+            tier_folders[tier_id] = [name for name, _c in folders.most_common(5)]
+            names = []
+            for fname in DatasetInventoryItem.objects.filter(selected_destination=tier_id).values_list("upload__file_name", flat=True).distinct()[:8]:
+                stem = Path(fname or "").stem
+                if stem and stem not in names:
+                    names.append(stem)
+            tier_dataset_names[tier_id] = names
+        replica_counts = {
+            r["storage_destination__destination_id"]: r["count"]
+            for r in DatasetStorageReplica.objects.values("storage_destination__destination_id").annotate(count=Count("id"))
+        }
+        replica_datasets = {
+            r["storage_destination__destination_id"]: r["count"]
+            for r in DatasetStorageReplica.objects.values("storage_destination__destination_id").annotate(count=Count("dataset_id", distinct=True))
+        }
+        replica_failures = {
+            r["storage_destination__destination_id"]: r["count"]
+            for r in DatasetStorageReplica.objects.filter(replication_status__in=["FAILED", "UNAVAILABLE"])
+            .values("storage_destination__destination_id").annotate(count=Count("id"))
+        }
+        replica_latest = {}
+        for replica in DatasetStorageReplica.objects.order_by("-created_at")[:50]:
+            dest_id = replica.storage_destination.destination_id
+            if dest_id not in replica_latest:
+                replica_latest[dest_id] = replica.created_at
+
+        task_counts = Counter(Task.objects.values_list("status", flat=True))
+        pending_tasks = task_counts.get("PENDING", 0) + task_counts.get("QUEUED", 0)
+        completed_tasks = task_counts.get("COMPLETED", 0) + task_counts.get("SUCCEEDED", 0)
+        agents = list(MECAgent.objects.order_by("device_id"))
+        connected_agents = [a for a in agents if is_connected_mec(a)]
+        active_transfer_count = (
+            FileTransferRecord.objects.filter(status__in=["PENDING", "COPYING", "RUNNING", "TRANSFERRING", "QUEUED"]).count()
+            + DatasetStorageReplica.objects.filter(replication_status="COPYING").count()
+        )
+        hostile = platform.node() or None
+        host_os = f"{platform.system()} {platform.release()}".strip() or None
+        latest_event = SecurityAuditEvent.objects.order_by("-timestamp").first()
+
+        def tier_entry(node_key, dest_id, badge_kind_fallback="online"):
+            dest = destinations.get(dest_id)
+            alloc = selected_alloc.get(dest_id, {})
+            overall = tier_inventory.get(dest_id, {})
+            capacity = int(dest.capacity_bytes) if dest and dest.capacity_bytes else None
+            used = int(dest.used_bytes) if dest else None
+            free = max(0, capacity - used) if capacity is not None and used is not None else None
+            util = round(used * 100.0 / capacity, 1) if capacity and used is not None else None
+            is_emulator = bool(dest and dest.is_emulator)
+            if dest is None:
+                badge, kind = "NOT CONFIGURED", "offline"
+            elif dest_id == "MEC_STORAGE" and not connected_agents:
+                badge, kind = "CONFIGURED — NO CONNECTED MEC", "pending"
+            elif not dest.is_active:
+                badge, kind = "OFFLINE", "offline"
+            elif is_emulator:
+                badge, kind = "ONLINE (EMULATOR)", "pending"
+            else:
+                badge, kind = "ONLINE", "online"
+            stored_rows = [
+                ["Datasets With Replicas", replica_datasets.get(dest_id, 0)],
+                ["Inventory-Assigned Files (all uploads)", overall.get("count", 0)],
+                ["Inventory-Assigned Bytes (all uploads)", _fb(overall.get("total")) if overall.get("total") is not None else "Unknown"],
+                ["Storage Replicas Recorded", replica_counts.get(dest_id, 0)],
+                ["File Types (top recorded)", ", ".join(tier_formats.get(dest_id, [])) or "Unknown"],
+                ["Folder Names (top recorded)", ", ".join(tier_folders.get(dest_id, [])) or "Unknown"],
+                ["Dataset Names (recent recorded)", ", ".join(tier_dataset_names.get(dest_id, [])) or "Unknown"],
+                ["Last Replica Recorded", _iso(replica_latest.get(dest_id))],
+            ]
+            if selected_dataset is not None:
+                stored_rows += [
+                    ["Selected Dataset", selected_dataset["dataset_name"]],
+                    ["Assigned Files (selected dataset)", alloc.get("assigned_files", 0)],
+                    ["Verified Stored Files (selected dataset)", alloc.get("stored_files", 0)],
+                    ["Assigned Bytes (selected dataset)", _fb(alloc.get("assigned_bytes"))],
+                    ["Verified Stored Bytes (selected dataset)", _fb(alloc.get("stored_bytes"))],
+                    ["Assigned Partition IDs", ", ".join(alloc.get("partitions", [])) or "None recorded"],
+                    ["Selected-Dataset File Types", ", ".join(alloc.get("formats", [])) or "Unknown"],
+                ]
+            sections = [
+                _sec("STORAGE IDENTITY", _rows(
+                    ("Storage Name", dest.name if dest else dest_id),
+                    ("Storage ID", dest_id),
+                    ("System Name", hostile if dest_id == "LOCAL_STORAGE" else (dest.name if dest else dest_id)),
+                    ("Storage Type", (dest.destination_type if dest else "Unknown") + (" (EMULATOR)" if is_emulator else "")),
+                    ("Hostname", hostile if dest_id == "LOCAL_STORAGE" else "Unknown"),
+                    ("Connection Type", "Local cloud emulator" if is_emulator else "Configured backend storage destination"),
+                    ("Status", badge),
+                )),
+                _sec("STORAGE CAPACITY", _rows(
+                    ("Total Capacity", _fb(capacity)),
+                    ("Used Capacity (backend record)", _fb(used)),
+                    ("Available Capacity", _fb(free)),
+                    ("Utilization", f"{util}%" if util is not None else "Unknown"),
+                )),
+                _sec("ACTUAL DATA STORED", stored_rows),
+            ]
+            if dest_id == "CLOUD_STORAGE":
+                sections.append(_sec("CLOUD / SYNC", _rows(
+                    ("Provider / Emulator", dest.name if dest else "Unknown"),
+                    ("Kind", "LOCAL CLOUD EMULATOR — not separate physical cloud infrastructure" if is_emulator else "Configured cloud destination"),
+                    ("Synchronization Status", "Unknown — no synchronization record is stored"),
+                    ("Last Upload (replica record)", _iso(replica_latest.get(dest_id))),
+                    ("Recorded Upload Errors", replica_failures.get(dest_id, 0)),
+                )))
+            if selected_dataset is not None:
+                sections.append(_sec("CURRENT DATASET", _rows(
+                    ("Dataset", selected_dataset["dataset_name"]),
+                    ("Dataset ID", selected_dataset["dataset_id"]),
+                    ("Assigned Partition IDs", ", ".join(alloc.get("partitions", [])) or "None recorded"),
+                    ("Stored File Count (verified)", alloc.get("stored_files", 0)),
+                    ("Storage Timestamp", selected_dataset["updated_at"]),
+                )))
+            return {
+                "object_type": "storage",
+                "resource_id": dest_id,
+                "title": (dest.name if dest else dest_id),
+                "badge": badge,
+                "badge_kind": kind,
+                "is_emulator": is_emulator,
+                "is_stale": False,
+                "sections": sections,
+            }
+
+        resources = {}
+        resources["CENTRAL"] = {
+            "object_type": "central-server",
+            "resource_id": "CENTRAL",
+            "title": "SecureDT Central Server",
+            "badge": "ONLINE",
+            "badge_kind": "online",
+            "is_stale": False,
+            "sections": [
+                _sec("SYSTEM INFORMATION", _rows(
+                    ("System Name", "SecureDT Central Server"),
+                    ("System ID", "CENTRAL"),
+                    ("System Type", "CONTROL_PLANE"),
+                    ("Hostname", hostile),
+                    ("Operating System", host_os),
+                    ("Backend Connection Status", "ONLINE — this API responded"),
+                    ("Server Availability", "ONLINE"),
+                    ("Last Backend Response", _iso(generated_at)),
+                    ("Registered Resource Count", len(twin_states)),
+                    ("Registered MEC Agents", len(agents)),
+                )),
+                _sec("DATASET INFORMATION", _rows(
+                    ("Selected Dataset", selected_dataset["dataset_name"] if selected_dataset else "None selected"),
+                    ("Dataset ID", selected_dataset["dataset_id"] if selected_dataset else "Unknown"),
+                    ("Total Files", selected_dataset["total_files"] if selected_dataset else "Unknown"),
+                    ("Total Size", _fb(selected_dataset["total_size_bytes"]) if selected_dataset else "Unknown"),
+                    ("Pending Tasks (all recorded)", pending_tasks),
+                    ("Completed Tasks (all recorded)", completed_tasks),
+                )),
+                _sec("NETWORK INFORMATION", _rows(
+                    ("Connected Local Storage", "LOCAL_STORAGE" if destinations.get("LOCAL_STORAGE") else "Unknown"),
+                    ("Connected MEC Devices", len(connected_agents)),
+                    ("Connected Cloud Resource", destinations["CLOUD_STORAGE"].name if destinations.get("CLOUD_STORAGE") else "Unknown"),
+                    ("Active Connections", sum(1 for s in twin_states if s.get("is_online"))),
+                    ("Active Transfers", active_transfer_count),
+                )),
+            ],
+        }
+        resources["LOCAL"] = tier_entry("LOCAL", "LOCAL_STORAGE")
+        resources["MEC_STORAGE"] = tier_entry("MEC_STORAGE", "MEC_STORAGE")
+        resources["CLOUD"] = tier_entry("CLOUD", "CLOUD_STORAGE")
+
+        mec_alloc = selected_alloc.get("MEC_STORAGE", {})
+        for agent in agents:
+            beat = agent.heartbeats.order_by("-timestamp").first()
+            connected = is_connected_mec(agent)
+            freshness = None
+            if agent.last_seen:
+                freshness = round((generated_at - agent.last_seen).total_seconds(), 1)
+            stale = freshness is None or freshness > timeout
+            emulator = "emulat" in f"{agent.system_name} {agent.agent_version}".lower()
+            if agent.is_revoked:
+                badge, kind = "OFFLINE — REVOKED", "offline"
+            elif connected:
+                badge, kind = "ONLINE", "online"
+            elif agent.is_online and not stale and agent.is_approved:
+                badge, kind = "ONLINE", "online"
+            elif not agent.is_approved:
+                badge, kind = "PENDING APPROVAL", "pending"
+            else:
+                badge, kind = "OFFLINE — LAST KNOWN TELEMETRY", "offline"
+            if emulator and connected:
+                badge = "ONLINE — MEC EMULATOR"
+            pending_for_agent = Task.objects.filter(
+                assigned_mec=agent, status__in=["PENDING", "QUEUED", "ASSIGNED", "RUNNING", "ACTIVE"]
+            ).count()
+            hostname = (beat.hostname if beat and beat.hostname else None) or agent.hostname or None
+            os_info = (beat.os_info if beat and beat.os_info else None) or agent.operating_system or None
+            resources[agent.device_id] = {
+                "object_type": "mec-device",
+                "resource_id": agent.device_id,
+                "title": agent.device_id + (" — MEC EMULATOR" if emulator else ""),
+                "badge": badge,
+                "badge_kind": kind,
+                "is_emulator": emulator,
+                "is_stale": bool(stale and not connected),
+                "sections": [
+                    _sec("DEVICE INFORMATION", _rows(
+                        ("MEC Device ID", agent.device_id),
+                        ("System Name", agent.system_name or "Unknown"),
+                        ("Hostname", hostname),
+                        ("Operating System", os_info),
+                        ("Device Type", "MEC EMULATOR" if emulator else "EDGE_AGENT"),
+                        ("Connection Type", "Edge Agent heartbeat (paired EXE)" if connected or agent.is_approved else "Not connected"),
+                        ("Agent Version", agent.agent_version or "Unknown"),
+                        ("Device Status", badge),
+                    )),
+                    _sec("RESOURCE INFORMATION", _rows(
+                        ("CPU Utilization", f"{beat.cpu_usage}%" if beat else "Unknown"),
+                        ("Memory Utilization", f"{beat.ram_usage}%" if beat else "Unknown"),
+                        ("Network Latency", f"{beat.network_latency} ms" if beat and beat.network_latency else "Unknown"),
+                        ("Shared Storage Tier", "MEC_STORAGE"),
+                        ("Per-Device Storage", "Unknown — storage is tracked at the shared MEC_STORAGE tier"),
+                        ("Resource Health", "UNKNOWN" if not beat else ("ONLINE" if connected else "LAST KNOWN (stale)")),
+                        ("Last Heartbeat", _iso(agent.last_heartbeat or agent.last_seen)),
+                        ("Heartbeat Freshness", f"{freshness} s" if freshness is not None else "Unknown"),
+                        ("Telemetry", "LAST KNOWN TELEMETRY — agent offline" if not connected else "Live heartbeat telemetry"),
+                    )),
+                    _sec("STORED DATA (shared MEC tier)", _rows(
+                        ("Selected Dataset", selected_dataset["dataset_name"] if selected_dataset else "None selected"),
+                        ("Assigned Files (MEC tier)", mec_alloc.get("assigned_files", 0) if selected_dataset else "Unknown"),
+                        ("Verified Stored Files (MEC tier)", mec_alloc.get("stored_files", 0) if selected_dataset else "Unknown"),
+                        ("Per-Device Stored Files", "Unknown — not tracked per device"),
+                    )),
+                    _sec("CONNECTION INFORMATION", _rows(
+                        ("Central Server Connection", "CONNECTED" if connected else badge),
+                        ("Active Tasks", Task.objects.filter(assigned_mec=agent, status__in=["ASSIGNED", "RUNNING"]).count()),
+                        ("Pending Tasks", pending_for_agent),
+                        ("Active Transfers (selected dataset, MEC tier)",
+                         sum(1 for t in transfers if t["destination"] == "MEC_STORAGE" and t["state"] in ("TRANSFERRING", "COPYING", "RUNNING")) if selected_dataset else "Unknown"),
+                    )),
+                ],
+            }
+
+        resources["CLIENT-LOCAL"] = {
+            "object_type": "client-device",
+            "resource_id": "CLIENT-LOCAL",
+            "title": "Dataset Submission Client",
+            "badge": "WEB CLIENT",
+            "badge_kind": "online",
+            "is_stale": False,
+            "sections": [
+                _sec("DEVICE INFORMATION", _rows(
+                    ("Client ID", "CLIENT-LOCAL"),
+                    ("Type", "WEB_UPLOAD_CLIENT"),
+                    ("Connection", "Browser upload interface (this session)"),
+                    ("Assigned MEC", "NOT RECORDED"),
+                )),
+            ],
+        }
+        resources["ATTACKER"] = {
+            "object_type": "attacker",
+            "resource_id": "ATTACKER",
+            "title": "Simulated Attacker Module",
+            "badge": "SIMULATED ATTACK — NOT REAL NETWORK ACTIVITY",
+            "badge_kind": "error",
+            "is_stale": False,
+            "sections": [
+                _sec("SIMULATION MODULE", _rows(
+                    ("Module Name", "Simulated Attacker"),
+                    ("Simulation Status", "SIMULATED"),
+                    ("Selected Target", "Unknown — set by the Attacker Simulation panel"),
+                    ("Attack Scenario", "Unknown — set by the Attacker Simulation panel"),
+                    ("Event ID", "Unknown"),
+                    ("Detection Status", "Policy/audit records only; no live detection telemetry"),
+                    ("Defensive Response", "Quarantine is available in the simulation panel"),
+                    ("Isolation Status", "Unknown — depends on recorded defense action"),
+                    ("Latest Audit Event", (f"{latest_event.event_type} · {_iso(latest_event.timestamp)}" if latest_event else "Unknown")),
+                    ("Scope", "SIMULATED ATTACK — NOT REAL NETWORK ACTIVITY"),
+                )),
+            ],
+        }
+        resources["SECURITY_BOUNDARY"] = {
+            "object_type": "security-boundary",
+            "resource_id": "SECURITY_BOUNDARY",
+            "title": "Trusted Security Boundary",
+            "badge": "POLICY VISUALIZATION",
+            "badge_kind": "pending",
+            "is_stale": False,
+            "sections": [
+                _sec("SECURITY BOUNDARY", _rows(
+                    ("Boundary Name", "Trusted Security Boundary"),
+                    ("Protected Resource Group", "CENTRAL, LOCAL_STORAGE, MEC_STORAGE, CLOUD_STORAGE"),
+                    ("Applicable Privacy Policies", "LOCAL_ONLY, TRUSTED_EDGE, CLOUD_ALLOWED"),
+                    ("Validation Status", "Policy enforcement recorded by the backend"),
+                    ("Mechanisms Actually Implemented", "ZIP validation, privacy-policy enforcement, MEC approval + heartbeat checks, security audit logging"),
+                    ("Encryption", "NOT VERIFIED"),
+                    ("Last Security Audit Event", (f"{latest_event.event_type} · {_iso(latest_event.timestamp)}" if latest_event else "Unknown")),
+                    ("Meaning", "Visual policy boundary only — it does not imply transport encryption"),
+                )),
+            ],
+        }
+
+        # Connections between rendered endpoints.
+        node_label = {
+            "CENTRAL": "SecureDT Central Server",
+            "LOCAL": destinations.get("LOCAL_STORAGE").name if destinations.get("LOCAL_STORAGE") else "LOCAL_STORAGE",
+            "MEC_STORAGE": destinations.get("MEC_STORAGE").name if destinations.get("MEC_STORAGE") else "MEC_STORAGE",
+            "CLOUD": destinations.get("CLOUD_STORAGE").name if destinations.get("CLOUD_STORAGE") else "CLOUD_STORAGE",
+            "CLIENT-LOCAL": "Dataset Submission Client",
+        }
+        node_dest = {"LOCAL": "LOCAL_STORAGE", "MEC_STORAGE": "MEC_STORAGE", "CLOUD": "CLOUD_STORAGE"}
+        endpoint_status = {
+            "CENTRAL": ("ONLINE", _iso(generated_at), None),
+            "LOCAL": ("ONLINE" if destinations.get("LOCAL_STORAGE") and destinations["LOCAL_STORAGE"].is_active else "OFFLINE",
+                      None, state_by_id.get("LOCAL", {}).get("network_latency_ms")),
+            "MEC_STORAGE": ("ONLINE" if connected_agents else "CONFIGURED — NO CONNECTED MEC", None, None),
+            "CLOUD": ("ONLINE" if destinations.get("CLOUD_STORAGE") else "OFFLINE", None,
+                      state_by_id.get("CLOUD", {}).get("network_latency_ms")),
+            "CLIENT-LOCAL": ("ONLINE", None, None),
+        }
+        for agent in agents:
+            beat = agent.heartbeats.order_by("-timestamp").first()
+            endpoint_status[agent.device_id] = (
+                "ONLINE" if is_connected_mec(agent) else "OFFLINE",
+                _iso(agent.last_heartbeat or agent.last_seen),
+                (beat.network_latency if beat and beat.network_latency else None),
+            )
+            node_label[agent.device_id] = agent.device_id
+
+        connections = {}
+
+        def add_connection(source, destination):
+            s_status, s_beat, s_lat = endpoint_status.get(source, ("Unknown", None, None))
+            d_status = endpoint_status.get(destination, ("Unknown", None, None))[0]
+            d_beat = endpoint_status.get(destination, ("Unknown", None, None))[1]
+            d_lat = endpoint_status.get(destination, ("Unknown", None, None))[2]
+            status = "ONLINE" if s_status.startswith("ONLINE") and d_status.startswith("ONLINE") else (d_status if source == "CENTRAL" else "OFFLINE")
+            dest_tier = node_dest.get(destination) or ("MEC_STORAGE" if str(destination).startswith("MEC-") else None)
+            matching = [t for t in transfers if t["destination"] == dest_tier] if dest_tier and source == "CENTRAL" else []
+            active = [t for t in matching if t["state"] in ("TRANSFERRING", "COPYING", "RUNNING")]
+            rows = [
+                ["Connection ID", f"CONN-{source}-{destination}"],
+                ["Source System", node_label.get(source, source)],
+                ["Destination System", node_label.get(destination, destination)],
+                ["Source Resource ID", node_dest.get(source, source)],
+                ["Destination Resource ID", node_dest.get(destination, destination)],
+                ["Connection Type", "TOPOLOGY LINK"],
+                ["Connection Status", status],
+                ["Last Heartbeat", d_beat or s_beat or "Unknown"],
+                ["Network Latency", f"{d_lat} ms" if d_lat is not None else (f"{s_lat} ms" if s_lat is not None else "Unknown")],
+                ["Transfer Direction", f"{node_label.get(source, source)} → {node_label.get(destination, destination)}"],
+                ["Associated Dataset ID", selected_dataset["dataset_id"] if selected_dataset else "Unknown"],
+            ]
+            if active:
+                rows += [
+                    ["Active Transfer", active[0]["label"]],
+                    ["Transfer Status", active[0]["state"]],
+                ]
+            else:
+                rows.append(["Active Transfer Status", "TOPOLOGY LINK — NO ACTIVE TRANSFER"])
+                if matching:
+                    rows.append(["Recorded Transfers (selected dataset)", len(matching)])
+            connections[f"{source}->{destination}"] = {
+                "connection_id": f"CONN-{source}-{destination}",
+                "source": source,
+                "destination": destination,
+                "source_label": node_label.get(source, source),
+                "destination_label": node_label.get(destination, destination),
+                "status": status,
+                "kind": "active" if active else "online" if status == "ONLINE" else "offline",
+                "sections": [_sec("NETWORK CONNECTION", rows)],
+            }
+
+        for target in ("LOCAL", "MEC_STORAGE", "CLOUD", "CLIENT-LOCAL"):
+            add_connection("CENTRAL", target)
+        for agent in agents:
+            add_connection("CENTRAL", agent.device_id)
+            add_connection(agent.device_id, "MEC_STORAGE")
+
+        resource_filter = str(request.query_params.get("resource_id") or "").strip().upper()
+        if resource_filter:
+            if resource_filter not in resources:
+                return Response({"error": "Unknown resource_id"}, status=status.HTTP_404_NOT_FOUND)
+            resources = {resource_filter: resources[resource_filter]}
+
+        return Response({
+            "mode": "live",
+            "generated_at": _iso(generated_at),
+            "heartbeat_timeout_seconds": timeout,
+            "selected_dataset": selected_dataset,
+            "resources": resources,
+            "connections": connections,
+            "transfers": transfers,
+            "capabilities": {
+                "encryption_confirmed": False,
+                "transfer_progress_available": False,
+            },
+        })
+
     def _generate_benchmark_tasks(self, count=12, seed=42):
         """Generate deterministic medical-image benchmark workload using MedMNIST PneumoniaMNIST samples."""
         import random

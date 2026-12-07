@@ -21,6 +21,8 @@ export class TwinScene {
     this.viewport = options.viewport;
     this.labelLayer = options.labelLayer;
     this.onSelect = options.onSelect || function () {};
+    this.onHover = options.onHover || function () {};
+    this.onSelectObject = options.onSelectObject || null;
     this.nodes = new Map();
     this.links = [];
     this.currentNodes = [];
@@ -78,6 +80,14 @@ export class TwinScene {
         this.grid.material.opacity = 0.45;
         this.scene.add(this.grid);
         this.raycaster = new THREE.Raycaster();
+        this.raycaster.params.Line.threshold = 0.45;
+        this.hoverRing = new THREE.Mesh(
+          this.geometry('torus', 1.5),
+          new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.95 })
+        );
+        this.hoverRing.rotation.x = Math.PI / 2;
+        this.hoverRing.visible = false;
+        this.scene.add(this.hoverRing);
         this.selectionRing = new THREE.Mesh(
           this.geometry('torus', 1.35),
           new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9 })
@@ -132,10 +142,21 @@ export class TwinScene {
     return material;
   }
 
-  tagObject(object, id) {
+  tagObject(object, id, node) {
     if (!object) return object;
-    object.userData.nodeId = id;
-    (object.children || []).forEach(function (child) { object.userData.nodeId = id; child.userData.nodeId = id; });
+    var data = Object.assign({}, object.userData || {}, {
+      nodeId: id,
+      objectType: (node && (node.hoverType || node.type)) || 'node',
+      resourceId: (node && node.resourceId) || id,
+      interactive: true
+    });
+    object.userData = data;
+    if (object.traverse) {
+      var shared = data;
+      object.traverse(function (child) { child.userData = Object.assign({}, shared, child.userData || {}); child.userData.nodeId = id; });
+    } else {
+      (object.children || []).forEach(function (child) { child.userData = Object.assign({}, data, child.userData || {}); });
+    }
     return object;
   }
 
@@ -298,6 +319,7 @@ export class TwinScene {
     }
 
     this.canvas.addEventListener('pointerdown', function (event) {
+      self.setHovered(null, null, null);
       self.canvas.setPointerCapture(event.pointerId);
       self.pointer = {
         id: event.pointerId,
@@ -310,7 +332,15 @@ export class TwinScene {
       };
     });
     this.canvas.addEventListener('pointermove', function (event) {
-      if (!self.pointer || self.pointer.id !== event.pointerId) return;
+      if (!self.pointer || self.pointer.id !== event.pointerId) {
+        if (event.pointerType === 'touch') return;
+        var now = performance.now();
+        if (now - self.lastHoverAt < 45) return;
+        self.lastHoverAt = now;
+        var hoverPick = self.pickDetailed(event.clientX, event.clientY);
+        self.setHovered(hoverPick, event.clientX, event.clientY);
+        return;
+      }
       var dx = event.clientX - self.pointer.x;
       var dy = event.clientY - self.pointer.y;
       if (Math.abs(event.clientX - self.pointer.startX) + Math.abs(event.clientY - self.pointer.startY) > 4) self.pointer.moved = true;
@@ -334,10 +364,14 @@ export class TwinScene {
     this.canvas.addEventListener('pointerup', function (event) {
       if (!self.pointer || self.pointer.id !== event.pointerId) return;
       if (!self.pointer.moved) {
-        var node = self.pick(event.clientX, event.clientY);
-        if (node) self.select(node.id, { interaction: true });
+        var hit = self.pickDetailed(event.clientX, event.clientY);
+        if (hit && hit.kind === 'node') self.select(hit.node.id, { interaction: true });
+        else if (hit && self.onSelectObject) self.onSelectObject(hit, { interaction: true });
       }
       self.pointer = null;
+    });
+    this.canvas.addEventListener('pointerleave', function () {
+      self.setHovered(null, null, null);
     });
     this.canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
     this.canvas.addEventListener('wheel', function (event) {
@@ -346,6 +380,20 @@ export class TwinScene {
     }, { passive: false });
 
     this.viewport.addEventListener('keydown', function (event) {
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        self.cycleKeyboardNode(event.shiftKey ? -1 : 1);
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === ' ') && self.hoverPick && self.hoverPick.kind === 'node') {
+        event.preventDefault();
+        self.select(self.hoverPick.node.id, { interaction: true });
+        return;
+      }
+      if (event.key === 'Escape') {
+        self.setHovered(null, null, null);
+        return;
+      }
       var handled = true;
       if (event.key === 'ArrowLeft') { if (event.shiftKey) self.panTarget(-1, 0); else self.cameraState.theta += 0.1; }
       else if (event.key === 'ArrowRight') { if (event.shiftKey) self.panTarget(1, 0); else self.cameraState.theta -= 0.1; }
@@ -429,13 +477,17 @@ export class TwinScene {
     var max = TOPOLOGY.boundary.max;
     var geometry = new THREE.BoxGeometry(max.x - min.x, max.y - min.y, max.z - min.z);
     var group = new THREE.Group();
-    group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    var fill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
       color: 0x38bdf8, transparent: true, opacity: 0.025, side: THREE.BackSide, depthWrite: false
-    })));
-    group.add(new THREE.LineSegments(
+    }));
+    fill.userData.boundaryFill = true;
+    group.add(fill);
+    var edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geometry),
       new THREE.LineBasicMaterial({ color: 0x2e6f9e, transparent: true, opacity: 0.35 })
-    ));
+    );
+    edges.userData = { objectType: 'security-boundary', boundary: true, interactive: true };
+    group.add(edges);
     group.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
     this.boundary = group;
     this.world.add(group);
@@ -443,6 +495,9 @@ export class TwinScene {
   }
 
   clear() {
+    this.clearHoverVisuals();
+    this.hoverPick = null;
+    this.keyboardIndex = -1;
     this.setBoundary(false);
     if (this.mode === 'webgl') {
       while (this.world.children.length) this.world.remove(this.world.children[0]);
@@ -484,7 +539,8 @@ export class TwinScene {
 
     if (this.mode === 'webgl') {
       var shape = SHAPE_GEOMETRY[node.shape] || 'box';
-      var object = this.createObject(shape, color, size, node.id);
+      var object = this.createObject(shape, color, size, node.id, node);
+      this.tagObject(object, node.id, node);
       object.position.set(position.x, position.y, position.z);
       if (node.shape === 'checkpoint') object.rotation.x = Math.PI / 2;
       this.world.add(object);
@@ -513,8 +569,17 @@ export class TwinScene {
       var color = typeof link.color === 'number' ? link.color : 0x426996;
       var material = new this.THREE.LineBasicMaterial({ color: color, transparent: true, opacity: link.opacity || 0.65 });
       var line = new this.THREE.Line(this.linkGeometry(connection.path), material);
-      this.world.add(line);
+      line.userData = {
+        objectType: 'connection',
+        interactive: true,
+        linkFrom: link.from,
+        linkTo: link.to,
+        linkLabel: link.label || '',
+        linkStatus: link.status || 'normal'
+      };
       record.object = line;
+      record.linkKey = link.from + '->' + link.to;
+      this.world.add(line);
     }
     this.links.push(record);
   }
@@ -568,7 +633,14 @@ export class TwinScene {
     if (this.reducedMotion) {
       this.cameraState.target = { x: target.x, y: target.y, z: target.z };
       this.cameraState.radius = radius;
-      this.cameraTween = null;
+    this.cameraTween = null;
+    this.hoverPick = null;
+    this.hoverRing = null;
+    this.hoverLink = null;
+    this.hoverLinkStyle = null;
+    this.hoverPacket = null;
+    this.keyboardIndex = -1;
+    this.lastHoverAt = 0;
       this.updateCamera();
       return;
     }
@@ -658,11 +730,14 @@ export class TwinScene {
     var packet = {
       from: from.position,
       to: to.position,
+      fromId: fromId,
+      toId: toId,
       path: path.slice(),
       progress: 0,
       state: (options && options.state) || 'QUEUED',
       color: (options && options.color) || 0xf59e0b,
       label: options && options.label,
+      detail: (options && options.detail) || null,
       object: null,
       onComplete: options && options.onComplete
     };
@@ -671,6 +746,7 @@ export class TwinScene {
         this.geometry('sphere', 0.36),
         this.material(packet.color, 1)
       );
+      packet.object.userData = { objectType: 'packet', interactive: true, packetRef: packet };
       this.world.add(packet.object);
     }
     if (this.reducedMotion) {
@@ -730,28 +806,158 @@ export class TwinScene {
     if (this.packets.length) this.needsRender = true;
   }
 
-  pick(clientX, clientY) {
+  clearHoverVisuals() {
+    if (this.hoverRing) this.hoverRing.visible = false;
+    if (this.hoverLinkStyle && this.hoverLink && this.hoverLink.object && this.hoverLink.object.material) {
+      this.hoverLink.object.material.color.setHex(this.hoverLinkStyle.color);
+      this.hoverLink.object.material.opacity = this.hoverLinkStyle.opacity;
+    }
+    this.hoverLink = null;
+    this.hoverLinkStyle = null;
+    if (this.hoverPacket && this.hoverPacket.object) this.hoverPacket.object.scale.setScalar(1);
+    this.hoverPacket = null;
+    if (this.canvas) this.canvas.style.cursor = '';
+  }
+
+  setHovered(pick, clientX, clientY) {
+    this.clearHoverVisuals();
+    this.hoverPick = pick || null;
+    if (pick && pick.kind === 'node' && pick.node) {
+      var record = this.nodes.get(pick.node.id);
+      if (record && this.hoverRing) {
+        this.hoverRing.visible = true;
+        var ringScale = Math.max(0.7, (Number(pick.node.size) || 1) * 1.15);
+        this.hoverRing.scale.setScalar(ringScale);
+        this.hoverRing.position.set(record.position.x, record.position.y, record.position.z);
+      }
+    } else if (pick && pick.kind === 'link' && pick.link && pick.link.object && pick.link.object.material) {
+      this.hoverLink = pick.link;
+      this.hoverLinkStyle = {
+        color: pick.link.object.material.color.getHex(),
+        opacity: pick.link.object.material.opacity
+      };
+      pick.link.object.material.color.setHex(0x22d3ee);
+      pick.link.object.material.opacity = 1;
+    } else if (pick && pick.kind === 'packet' && pick.packet && pick.packet.object) {
+      this.hoverPacket = pick.packet;
+      pick.packet.object.scale.setScalar(1.45);
+    }
+    if (pick) this.canvas.style.cursor = 'pointer';
+    this.onHover(pick || null, clientX, clientY);
+    if (pick) this.needsRender = true;
+  }
+
+  cycleKeyboardNode(direction) {
+    if (!this.currentNodes.length) return;
+    this.keyboardIndex = ((this.keyboardIndex + direction) % this.currentNodes.length + this.currentNodes.length) % this.currentNodes.length;
+    var node = this.currentNodes[this.keyboardIndex];
+    var record = this.nodes.get(node.id);
+    var screen = null;
+    if (record) {
+      screen = this.mode === 'webgl' ? this.project(record.position) : this.project2d(record.position);
+    }
+    var pick = { kind: 'node', node: node, screen: screen, distance: 0 };
+    this.setHovered(pick, null, null);
+  }
+
+  pickDetailed(clientX, clientY) {
     var rect = this.canvas.getBoundingClientRect();
+    var relX = clientX - rect.left;
+    var relY = clientY - rect.top;
     if (this.mode === 'webgl') {
       var pointer = new this.THREE.Vector2(
-        ((clientX - rect.left) / rect.width) * 2 - 1,
-        -((clientY - rect.top) / rect.height) * 2 + 1
+        (relX / Math.max(1, rect.width)) * 2 - 1,
+        -(relY / Math.max(1, rect.height)) * 2 + 1
       );
       this.raycaster.setFromCamera(pointer, this.camera);
+      var candidates = [];
       var meshes = [];
       this.nodes.forEach(function (node) { if (node.object) meshes.push(node.object); });
-      var hits = this.raycaster.intersectObjects(meshes, false);
-      if (!hits.length) return null;
-      return hits[0].object.userData.nodeId ? this.nodes.get(hits[0].object.userData.nodeId).data : null;
+      var nodeHits = this.raycaster.intersectObjects(meshes, true);
+      for (var i = 0; i < nodeHits.length; i += 1) {
+        var nodeId = nodeHits[i].object.userData && nodeHits[i].object.userData.nodeId;
+        if (nodeId && this.nodes.get(nodeId)) {
+          candidates.push({ kind: 'node', node: this.nodes.get(nodeId).data, distance: nodeHits[i].distance, screen: this.project(this.nodes.get(nodeId).position) });
+          break;
+        }
+      }
+      var packetMeshes = this.packets.filter(function (p) { return p.object; }).map(function (p) { return p.object; });
+      if (packetMeshes.length) {
+        var packetHits = this.raycaster.intersectObjects(packetMeshes, false);
+        if (packetHits.length && packetHits[0].object.userData.packetRef) {
+          candidates.push({ kind: 'packet', packet: packetHits[0].object.userData.packetRef, distance: packetHits[0].distance });
+        }
+      }
+      if (this.linksVisible) {
+        var lineObjects = [];
+        this.links.forEach(function (link) { if (link.object) lineObjects.push(link.object); });
+        if (this.boundary) {
+          this.boundary.traverse(function (child) { if (child.userData && child.userData.boundary && child.raycast) lineObjects.push(child); });
+        }
+        if (lineObjects.length) {
+          var lineHits = this.raycaster.intersectObjects(lineObjects, false);
+          if (lineHits.length) {
+            var hitObject = lineHits[0].object;
+            if (hitObject.userData && hitObject.userData.boundary) {
+              candidates.push({ kind: 'boundary', distance: lineHits[0].distance });
+            } else if (hitObject.userData && hitObject.userData.objectType === 'connection') {
+              var linkRecord = this.links.find(function (link) { return link.object === hitObject; }) || null;
+              candidates.push({ kind: 'link', link: linkRecord, linkData: linkRecord && linkRecord.data, distance: lineHits[0].distance });
+            }
+          }
+        }
+      }
+      if (!candidates.length) return null;
+      candidates.sort(function (a, b) { return a.distance - b.distance; });
+      var solid = candidates.filter(function (c) { return c.kind === 'node' || c.kind === 'packet'; })[0] || null;
+      var linkHit = candidates.filter(function (c) { return c.kind === 'link'; })[0] || null;
+      if (solid && linkHit && linkHit.distance < solid.distance - 2.0) return linkHit;
+      if (solid) return solid;
+      return candidates[0];
     }
-    var closest = null;
-    var distance = 26;
+    var self = this;
+    var best = null;
+    var bestDistance = 26;
     this.nodes.forEach(function (node) {
       if (!node.screen) return;
-      var delta = Math.hypot(clientX - rect.left - node.screen.x, clientY - rect.top - node.screen.y);
-      if (delta < distance) { distance = delta; closest = node.data; }
+      var delta = Math.hypot(relX - node.screen.x, relY - node.screen.y);
+      if (delta < bestDistance) { bestDistance = delta; best = { kind: 'node', node: node.data, screen: node.screen, distance: delta }; }
     });
-    return closest;
+    if (best) return best;
+    var packetBest = null;
+    var packetDistance = 16;
+    this.packets.forEach(function (packet) {
+      if (!packet.screen) return;
+      var point = self.project2d(packet.screen);
+      var delta = Math.hypot(relX - point.x, relY - point.y);
+      if (delta < packetDistance) { packetDistance = delta; packetBest = { kind: 'packet', packet: packet, distance: delta }; }
+    });
+    if (packetBest) return packetBest;
+    if (this.linksVisible) {
+      var linkBest = null;
+      var linkDistance = 10;
+      this.links.forEach(function (link) {
+        if (!link.path || link.path.length < 2) return;
+        for (var s = 0; s < link.path.length - 1; s += 1) {
+          var a = self.project2d(link.path[s]);
+          var b = self.project2d(link.path[s + 1]);
+          var dx = b.x - a.x;
+          var dy = b.y - a.y;
+          var lengthSq = dx * dx + dy * dy || 1;
+          var t = Math.max(0, Math.min(1, ((relX - a.x) * dx + (relY - a.y) * dy) / lengthSq));
+          var dist = Math.hypot(relX - (a.x + t * dx), relY - (a.y + t * dy));
+          if (dist < linkDistance) { linkDistance = dist; linkBest = { kind: 'link', link: link, linkData: link.data, distance: dist }; }
+        }
+      });
+      if (linkBest) return linkBest;
+      if (this.boundary2d) return { kind: 'boundary', distance: 999 };
+    }
+    return null;
+  }
+
+  pick(clientX, clientY) {
+    var hit = this.pickDetailed(clientX, clientY);
+    return hit && hit.kind === 'node' ? hit.node : null;
   }
 
   project(position) {

@@ -109,12 +109,23 @@ export class WorkflowController {
       showComparison: false,
       selectedTarget: null
     };
+    this.hoverState = {
+      data: null,
+      loadedAt: 0,
+      key: '',
+      loading: null,
+      hideTimer: null,
+      activeKey: '',
+      announced: ''
+    };
     this.scene = new TwinScene({
       root: root,
       canvas: document.getElementById('dtw-canvas'),
       viewport: document.getElementById('dtw-viewport'),
       labelLayer: document.getElementById('dtw-labels'),
-      onSelect: this.handleNodeSelect.bind(this)
+      onSelect: this.handleNodeSelect.bind(this),
+      onHover: this.handleHover.bind(this),
+      onSelectObject: this.handleObjectSelect.bind(this)
     });
     this.reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scene.setReducedMotion(this.reducedMotion);
@@ -375,6 +386,7 @@ export class WorkflowController {
       if (this.sceneSignature(data) === this.lastSceneSignature) return;
       this.state.scene = data;
       this.lastSceneSignature = this.sceneSignature(data);
+      this.hoverState.loadedAt = 0;
       scenarioOptions(document.getElementById('dtw-attack-scenario'), data);
       targetOptions(document.getElementById('dtw-attack-target'), data);
       this.renderView(this.state.stage);
@@ -411,6 +423,11 @@ export class WorkflowController {
   }
 
   resetDatasetState() {
+    this.hoverState.data = null;
+    this.hoverState.loadedAt = 0;
+    this.hoverState.key = '';
+    this.hoverState.activeKey = '';
+    this.hideHoverCard();
     this.stopDemo(false);
     this.state.comparison = null;
     this.state.attack = null;
@@ -450,6 +467,10 @@ export class WorkflowController {
     }
     try {
       await this.loadInspection(dataset.report_id, null, false);
+      this.hoverState.data = null;
+      this.hoverState.loadedAt = 0;
+      this.hideHoverCard();
+      void this.ensureHoverData(true);
       if (announce !== false) setUploadStatus(display(dataset.dataset_name, 'Dataset') + ' selected. All workflow views now use this report.');
       this.logEvent('Selected dataset ' + display(dataset.dataset_name, uploadId));
       this.setStage('extraction');
@@ -532,13 +553,458 @@ export class WorkflowController {
   }
 
   handleNodeSelect(node, context) {
-    showDetails(node);
+    var descriptor = this.buildHoverDescriptor({ kind: 'node', node: node });
+    showDetails({
+      id: node.id,
+      label: descriptor.title || node.label,
+      meta: {
+        kicker: descriptor.kicker || (node.meta && node.meta.kicker) || 'NODE DETAILS',
+        badge: descriptor.badge,
+        sections: descriptor.sections && descriptor.sections.length ? descriptor.sections : (node.meta && node.meta.sections) || []
+      }
+    });
+    this.addDetailsActions(descriptor.actions);
     setStatusStrip('selected', display(node.label, node.id));
     if (node.id && node.id.indexOf('data:') === 0 && this.state.inspection) {
       var treeNode = this.findTreeNode(this.state.inspection.tree, node.id);
       if (treeNode) renderSelection(document.getElementById('dtw-selection'), treeNode, this.state.inspection);
     }
-    if (context && context.interaction) this.openStorageBrowserForNode(node);
+    this.logEvent('Selected ' + display(node.label, node.id) + (context && context.interaction ? ' (click)' : ''));
+    var self = this;
+    this.ensureHoverData(false).then(function (data) {
+      if (!data || self.scene.selectedId !== node.id) return;
+      var refreshed = self.buildHoverDescriptor({ kind: 'node', node: node });
+      if (!refreshed) return;
+      showDetails({
+        id: node.id,
+        label: refreshed.title || node.label,
+        meta: {
+          kicker: refreshed.kicker || (node.meta && node.meta.kicker) || 'NODE DETAILS',
+          badge: refreshed.badge,
+          sections: refreshed.sections && refreshed.sections.length ? refreshed.sections : (node.meta && node.meta.sections) || []
+        }
+      });
+      self.addDetailsActions(refreshed.actions);
+    });
+  }
+
+  handleObjectSelect(hit, context) {
+    var descriptor = this.buildHoverDescriptor(hit);
+    if (!descriptor) return;
+    this.hideHoverCard();
+    showDetails({
+      id: descriptor.id,
+      label: descriptor.title,
+      meta: { kicker: descriptor.kicker, badge: descriptor.badge, sections: descriptor.sections }
+    });
+    this.addDetailsActions(descriptor.actions);
+    setStatusStrip('selected', display(descriptor.title, descriptor.id));
+    this.logEvent('Selected ' + display(descriptor.title, descriptor.id));
+  }
+
+  addDetailsActions(actions) {
+    var body = document.getElementById('dtw-details-body');
+    if (!body || !actions || !actions.length) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'dtw-details-actions';
+    var self = this;
+    actions.forEach(function (action) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = action.label;
+      button.addEventListener('click', function () { self.runHoverAction(action); });
+      wrap.appendChild(button);
+    });
+    body.insertBefore(wrap, body.firstChild);
+  }
+
+  runHoverAction(action) {
+    if (!action) return;
+    if (action.type === 'storage' && action.node) this.openStorageBrowserForNode(action.node);
+    else if (action.type === 'stage' && action.stage) { this.stopDemo(false); this.setStage(action.stage); }
+    else if (action.kind === 'node' && action.nodeId) this.scene.select(action.nodeId);
+  }
+
+  hoverKey() {
+    return String(this.state.uploadId || '') + '|' + String(this.state.reportId || '');
+  }
+
+  async ensureHoverData(force) {
+    var url = this.root.dataset.hoverUrl;
+    if (!url) return null;
+    var key = this.hoverKey();
+    var fresh = this.hoverState.data && this.hoverState.key === key && (Date.now() - this.hoverState.loadedAt) < 45000;
+    if (fresh && !force) return this.hoverState.data;
+    if (this.hoverState.loading && this.hoverState.key === key && !force) return this.hoverState.loading;
+    var query = [];
+    if (this.state.uploadId) query.push('upload_id=' + encodeURIComponent(this.state.uploadId));
+    if (this.state.reportId && this.state.reportId !== this.state.uploadId) query.push('report_id=' + encodeURIComponent(this.state.reportId));
+    var fetchUrl = url + (query.length ? '?' + query.join('&') : '');
+    var self = this;
+    this.hoverState.key = key;
+    this.hoverState.loading = getJSON(fetchUrl).then(function (data) {
+      self.hoverState.data = data;
+      self.hoverState.loadedAt = Date.now();
+      self.hoverState.loading = null;
+      return data;
+    }).catch(function () {
+      self.hoverState.loading = null;
+      return self.hoverState.data;
+    });
+    return this.hoverState.loading;
+  }
+
+  badgeKindFor(text) {
+    var value = String(text || '').toUpperCase();
+    if (value.indexOf('OFFLINE') !== -1 || value.indexOf('REVOKED') !== -1) return 'offline';
+    if (value.indexOf('ERROR') !== -1 || value.indexOf('FAILED') !== -1 || value.indexOf('BLOCKED') !== -1) return 'error';
+    if (value.indexOf('SIMULAT') !== -1 && value.indexOf('ATTACK') !== -1) return 'simulated';
+    if (value.indexOf('TRANSFERRING') !== -1 || value.indexOf('ACTIVE') !== -1) return 'active';
+    if (value.indexOf('PENDING') !== -1 || value.indexOf('CONFIGURED') !== -1 || value.indexOf('PROPOSED') !== -1 || value.indexOf('WAITING') !== -1) return 'pending';
+    if (value.indexOf('ONLINE') !== -1 || value.indexOf('COMPLETED') !== -1 || value.indexOf('VERIFIED') !== -1 || value.indexOf('CONNECTED') !== -1) return 'online';
+    return 'offline';
+  }
+
+  storageActionFor(node) {
+    var tierByNode = {
+      LOCAL: 'LOCAL_STORAGE', LOCAL_STORAGE: 'LOCAL_STORAGE',
+      MEC_STORAGE: 'MEC_STORAGE',
+      CLOUD: 'CLOUD_STORAGE', CLOUD_STORAGE: 'CLOUD_STORAGE'
+    };
+    var tier = tierByNode[node.id] || tierByNode[String(node.id || '').replace('DEST:', '').replace('DESTINATION:', '')];
+    if (!tier) return null;
+    return { label: 'View Stored Files', type: 'storage', node: Object.assign({}, node, { id: tier }) };
+  }
+
+  buildHoverDescriptor(hit) {
+    var hover = this.hoverState.data || {};
+    var resources = hover.resources || {};
+    var dataset = (this.state.inspection && this.state.inspection.dataset) || {};
+    var datasetLabel = display(dataset.dataset_name || this.state.selectedDataset && this.state.selectedDataset.dataset_name, 'None selected');
+    var datasetId = display(this.state.uploadId || dataset.upload_id, 'Unknown');
+    if (!hit) return null;
+    if (hit.kind === 'boundary') {
+      var boundary = resources.SECURITY_BOUNDARY;
+      return {
+        id: 'SECURITY_BOUNDARY',
+        title: boundary ? boundary.title : 'Trusted Security Boundary',
+        kicker: 'SECURITY BOUNDARY',
+        badge: boundary ? boundary.badge : 'POLICY VISUALIZATION',
+        badgeKind: boundary ? boundary.badge_kind : 'pending',
+        sections: boundary ? boundary.sections : [{ title: 'Security Boundary', rows: [['Encryption', 'NOT VERIFIED']] }],
+        notes: ['Visual policy boundary only. Encryption is NOT VERIFIED.'],
+        actions: []
+      };
+    }
+    if (hit.kind === 'link') {
+      var linkData = hit.linkData || (hit.link && hit.link.data) || {};
+      var from = linkData.from || (hit.link && hit.link.from);
+      var to = linkData.to || (hit.link && hit.link.to);
+      var conn = (hover.connections || {})[from + '->' + to] || (hover.connections || {})[to + '->' + from] || null;
+      if (conn) {
+        return {
+          id: conn.connection_id,
+          title: conn.source_label + ' → ' + conn.destination_label,
+          kicker: 'NETWORK CONNECTION',
+          badge: conn.status,
+          badgeKind: conn.kind,
+          sections: conn.sections,
+          actions: []
+        };
+      }
+      var fromNode = this.scene.nodes.get(from);
+      var toNode = this.scene.nodes.get(to);
+      return {
+        id: 'CONN-' + from + '-' + to,
+        title: display(fromNode && fromNode.data.label, from) + ' → ' + display(toNode && toNode.data.label, to),
+        kicker: 'NETWORK CONNECTION',
+        badge: display(linkData.status, 'TOPOLOGY LINK').toUpperCase(),
+        badgeKind: this.badgeKindFor(linkData.status),
+        sections: [{
+          title: 'Network Connection',
+          rows: [
+            ['Connection ID', 'CONN-' + from + '-' + to],
+            ['Source', display(fromNode && fromNode.data.label, from)],
+            ['Destination', display(toNode && toNode.data.label, to)],
+            ['Source Resource ID', from],
+            ['Destination Resource ID', to],
+            ['Connection Type', 'TOPOLOGY LINK — NO ACTIVE TRANSFER'],
+            ['Recorded Label', display(linkData.label, 'None recorded')],
+            ['Associated Dataset', datasetLabel],
+            ['Dataset ID', datasetId]
+          ]
+        }],
+        actions: []
+      };
+    }
+    if (hit.kind === 'packet') {
+      var packet = hit.packet || {};
+      var detail = packet.detail || {};
+      var transfers = hover.transfers || [];
+      var matched = transfers.find(function (t) {
+        return (detail.transfer_id && t.transfer_id === detail.transfer_id) || (detail.label && t.label === detail.label);
+      }) || null;
+      var merged = Object.assign({}, detail, matched || {});
+      var actions = [];
+      if (matched && matched.transfer_id) {
+        var transferNode = Array.from(this.scene.nodes.values()).find(function (rec) {
+          return rec.data.id === 'TRANSFER:' + matched.transfer_id;
+        });
+        if (transferNode) actions.push({ label: 'View Transfer Details', kind: 'node', nodeId: transferNode.data.id });
+      }
+      var progress = (merged.progress_percent !== undefined && merged.progress_percent !== null)
+        ? merged.progress_percent + '%'
+        : 'NOT AVAILABLE — recorded state only (packet motion is a replay)';
+      return {
+        id: display(merged.transfer_id, 'TRANSFER'),
+        title: 'Data Transfer — ' + display(merged.label || packet.label, 'packet'),
+        kicker: 'FILE TRANSFER',
+        badge: display(merged.state || packet.state, 'WAITING'),
+        badgeKind: this.badgeKindFor(merged.state || packet.state),
+        sections: [{
+          title: 'Data Transfer',
+          rows: [
+            ['Transfer ID', display(merged.transfer_id, 'Unknown')],
+            ['Dataset', datasetLabel],
+            ['Dataset ID', display(merged.dataset_id, datasetId)],
+            ['File', display(merged.label || merged.file_name || packet.label, 'Unknown')],
+            ['File Type', display(merged.format, 'Unknown')],
+            ['File Size', merged.size_bytes !== undefined && merged.size_bytes !== null ? formatBytes(merged.size_bytes) : 'Unknown'],
+            ['Source', display(merged.source || packet.fromId, 'Unknown')],
+            ['Destination', display(merged.destination || packet.toId, 'Unknown')],
+            ['Direction', display(merged.source || packet.fromId, 'Unknown') + ' → ' + display(merged.destination || packet.toId, 'Unknown')],
+            ['Status', display(merged.state || packet.state, 'Unknown')],
+            ['Privacy Policy', display(merged.privacy_policy, 'Unknown')],
+            ['Partition', display(merged.partition_id, 'Unknown')],
+            ['Start Time', display(merged.started_at || merged.recorded_at, 'Unknown')],
+            ['Completion Time', display(merged.completed_at, 'Unknown')],
+            ['Transfer Progress', progress]
+          ]
+        }],
+        actions: actions
+      };
+    }
+    var node = hit.node;
+    if (!node) return null;
+    var tierKey = { LOCAL_STORAGE: 'LOCAL', CLOUD_STORAGE: 'CLOUD' }[node.id];
+    if (!tierKey && String(node.id).indexOf('DESTINATION:') === 0) tierKey = { LOCAL_STORAGE: 'LOCAL', CLOUD_STORAGE: 'CLOUD' }[String(node.id).slice(12)];
+    if (!tierKey && String(node.id).indexOf('DEST:') === 0) tierKey = { LOCAL_STORAGE: 'LOCAL', CLOUD_STORAGE: 'CLOUD' }[String(node.id).slice(5)];
+    var resource = resources[tierKey || node.id] || null;
+    var sections = resource ? resource.sections.map(function (s) { return { title: s.title, rows: s.rows }; }) : ((node.meta && node.meta.sections) || []);
+    var badge = resource ? resource.badge : null;
+    if (!badge && sections.length) {
+      var statusRow = sections[0].rows.find(function (r) { return /^status$/i.test(String(r[0])); });
+      if (statusRow) badge = String(statusRow[1]);
+    }
+    if ((node.id === 'ATTACKER' || node.id === 'SIMULATED_ATTACKER') && this.state.attack) {
+      var attack = this.state.attack;
+      var scenario = this.attackScenario();
+      sections = sections.concat([{
+        title: 'Recorded Simulation',
+        rows: [
+          ['Selected Target', display(attack.after && attack.after.resource_id || attack.before && attack.before.resource_id, 'Unknown')],
+          ['Attack Scenario', display(scenario && scenario.label, 'Unknown')],
+          ['Status Before', display(attack.before && attack.before.status, 'Unknown')],
+          ['Status After', display(attack.after && attack.after.status, 'Unknown')],
+          ['Risk Before', display(attack.before && attack.before.security_risk, 'Unknown')],
+          ['Risk After', display(attack.after && attack.after.security_risk, 'Unknown')],
+          ['Defensive Response', this.state.defense ? display(this.state.defense.status, 'Recorded') : 'NO DEFENSIVE ACTION RECORDED'],
+          ['Isolation Status', this.state.defense && this.state.defense.quarantine ? 'ISOLATED (simulated quarantine)' : 'Unknown']
+        ]
+      }]);
+      badge = 'SIMULATED ATTACK — NOT REAL NETWORK ACTIVITY';
+    }
+    if (String(node.id).indexOf('data:') === 0 || String(node.type || '').indexOf('dataset-') === 0) {
+      sections = this.enrichDatasetSections(node, sections);
+    }
+    if (node.id === 'SECURITY_CORE' || node.id === 'TRUSTED_BOUNDARY' || node.id === 'PROTECTION_POLICY') {
+      var boundaryEntry = resources.SECURITY_BOUNDARY;
+      if (boundaryEntry) sections = boundaryEntry.sections.concat(sections);
+    }
+    var storageAction = this.storageActionFor(node);
+    var actions = [];
+    if (storageAction) actions.push(storageAction);
+    if (String(node.type || '').indexOf('dataset') !== -1 || String(node.id).indexOf('data:') === 0) {
+      actions.push({ label: 'View Dataset', type: 'stage', stage: 'dataset-tree' });
+    }
+    return {
+      id: node.id,
+      title: resource ? resource.title : display(node.label, node.id),
+      kicker: (node.meta && node.meta.kicker) || 'NODE DETAILS',
+      badge: badge,
+      badgeKind: resource ? resource.badge_kind : this.badgeKindFor(badge || node.status),
+      sections: sections,
+      stale: resource ? resource.is_stale : false,
+      actions: actions
+    };
+  }
+
+  enrichDatasetSections(node, sections) {
+    var inspection = this.state.inspection;
+    if (!inspection) return sections;
+    var treeNode = this.findTreeNode(inspection.tree, node.id) || null;
+    var rows = [];
+    rows.push(['Dataset ID', display(this.state.uploadId || inspection.upload_id, 'Unknown')]);
+    if (treeNode) {
+      if (treeNode.path) rows.push(['Relative Path', treeNode.path]);
+      if (treeNode.format) rows.push(['File Type', treeNode.format]);
+      if (treeNode.category) rows.push(['Category', treeNode.category]);
+      if (treeNode.privacy_policy) rows.push(['Privacy Policy', treeNode.privacy_policy]);
+      if (treeNode.selected_destination) rows.push(['Assigned Storage Tier', treeNode.selected_destination]);
+      if (treeNode.size !== undefined) rows.push(['Size', formatBytes(treeNode.size)]);
+      if (treeNode.file_count !== undefined && treeNode.type !== 'file') rows.push(['File Count', treeNode.file_count]);
+      var first = String(treeNode.path || '').split('/')[0];
+      var partition = (inspection.partitions || []).find(function (p) { return p.source === first; });
+      if (partition) {
+        rows.push(['Partition ID', partition.partition_id]);
+        rows.push(['Storage Tier (partition)', display(partition.proposed_destination, 'UNASSIGNED')]);
+        rows.push(['Placement Status', display(partition.status, 'Unknown')]);
+      }
+    }
+    if (inspection.security) {
+      rows.push(['Integrity Verification', inspection.security.integrity_verified ? 'VERIFIED' : 'NOT VERIFIED']);
+    }
+    if (!rows.length) return sections;
+    return sections.concat([{ title: 'Selected Dataset Record', rows: rows }]);
+  }
+
+  async handleHover(pick, clientX, clientY) {
+    if (this.hoverState.hideTimer) { clearTimeout(this.hoverState.hideTimer); this.hoverState.hideTimer = null; }
+    if (!pick) {
+      var self = this;
+      this.hoverState.hideTimer = window.setTimeout(function () { self.hideHoverCard(); }, 250);
+      return;
+    }
+    var key = this.pickKey(pick);
+    this.hoverState.activeKey = key;
+    var descriptor = this.buildHoverDescriptor(pick);
+    if (!descriptor) return;
+    if (!this.hoverState.data || this.hoverState.key !== this.hoverKey()) {
+      descriptor = this.buildHoverDescriptor(pick);
+    }
+    this.renderHoverCard(descriptor, pick, clientX, clientY);
+    var freshData = await this.ensureHoverData(false);
+    if (this.hoverState.activeKey !== key) return;
+    var updated = this.buildHoverDescriptor(pick);
+    if (updated && freshData) this.renderHoverCard(updated, pick, clientX, clientY);
+  }
+
+  pickKey(pick) {
+    if (!pick) return '';
+    if (pick.kind === 'node') return 'node:' + pick.node.id;
+    if (pick.kind === 'link') return 'link:' + (pick.linkData && pick.linkData.from) + '->' + (pick.linkData && pick.linkData.to);
+    if (pick.kind === 'packet') return 'packet:' + (pick.packet && pick.packet.label);
+    return pick.kind;
+  }
+
+  hideHoverCard() {
+    var card = document.getElementById('dtw-hover-card');
+    if (card) card.hidden = true;
+    this.hoverState.activeKey = '';
+    this.hoverState.announced = '';
+  }
+
+  renderHoverCard(descriptor, pick, clientX, clientY) {
+    var card = document.getElementById('dtw-hover-card');
+    var viewport = document.getElementById('dtw-viewport');
+    if (!card || !viewport || !descriptor) return;
+    card.textContent = '';
+    var head = document.createElement('div');
+    head.className = 'dtw-hover-head';
+    var title = document.createElement('h3');
+    title.className = 'dtw-hover-title';
+    title.textContent = descriptor.title;
+    head.appendChild(title);
+    if (descriptor.badge) {
+      var badge = document.createElement('span');
+      badge.className = 'dtw-hover-badge is-' + (descriptor.badgeKind || 'offline');
+      badge.textContent = descriptor.badge;
+      head.appendChild(badge);
+    }
+    card.appendChild(head);
+    (descriptor.sections || []).forEach(function (section) {
+      var group = document.createElement('div');
+      group.className = 'dtw-hover-section';
+      var heading = document.createElement('h3');
+      heading.textContent = section.title;
+      group.appendChild(heading);
+      (section.rows || []).forEach(function (row) {
+        var line = document.createElement('div');
+        line.className = 'dtw-hover-row';
+        var label = document.createElement('span');
+        label.textContent = row[0];
+        var value = document.createElement('strong');
+        value.textContent = display(row[1], 'Unknown');
+        line.appendChild(label);
+        line.appendChild(value);
+        group.appendChild(line);
+      });
+      card.appendChild(group);
+    });
+    if (descriptor.stale) {
+      var note = document.createElement('div');
+      note.className = 'dtw-hover-note';
+      note.textContent = 'OFFLINE — LAST KNOWN TELEMETRY (stale values are not live)';
+      card.appendChild(note);
+    }
+    if (descriptor.actions && descriptor.actions.length) {
+      var actions = document.createElement('div');
+      actions.className = 'dtw-hover-actions';
+      var self = this;
+      descriptor.actions.forEach(function (action) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = action.label;
+        button.addEventListener('click', function (event) {
+          event.stopPropagation();
+          self.hideHoverCard();
+          self.runHoverAction(action);
+        });
+        actions.appendChild(button);
+      });
+      card.appendChild(actions);
+    }
+    var foot = document.createElement('div');
+    foot.className = 'dtw-hover-foot';
+    var ageSeconds = this.hoverState.loadedAt ? Math.round((Date.now() - this.hoverState.loadedAt) / 1000) : null;
+    var modeLabel = !this.hoverState.data ? 'LOADING BACKEND DATA' : (ageSeconds !== null && ageSeconds > 60 ? 'STALE DATA' : 'LIVE DATA');
+    var updatedAt = this.hoverState.data && this.hoverState.data.generated_at ? String(this.hoverState.data.generated_at).slice(11, 19) : 'Unknown';
+    foot.textContent = modeLabel + ' · UPDATED ' + updatedAt + (ageSeconds !== null ? ' · ' + ageSeconds + 's ago' : '');
+    card.appendChild(foot);
+    card.hidden = false;
+    this.positionHoverCard(card, pick, clientX, clientY);
+    var live = document.getElementById('dtw-hover-live');
+    var announcement = descriptor.title + (descriptor.badge ? ', ' + descriptor.badge : '');
+    if (live && announcement !== this.hoverState.announced) {
+      this.hoverState.announced = announcement;
+      live.textContent = announcement;
+    }
+  }
+
+  positionHoverCard(card, pick, clientX, clientY) {
+    var viewport = document.getElementById('dtw-viewport');
+    if (!viewport) return;
+    var rect = viewport.getBoundingClientRect();
+    var x;
+    var y;
+    if (clientX !== null && clientX !== undefined) {
+      x = clientX - rect.left + 16;
+      y = clientY - rect.top + 16;
+    } else if (pick && pick.screen) {
+      x = pick.screen.x + 16;
+      y = pick.screen.y + 16;
+    } else {
+      x = 16;
+      y = 16;
+    }
+    var width = card.offsetWidth || 340;
+    var height = card.offsetHeight || 200;
+    if (x + width > rect.width - 8) x = rect.width - width - 8;
+    if (y + height > rect.height - 8) y = Math.max(8, rect.height - height - 8);
+    if (x < 8) x = 8;
+    if (y < 8) y = 8;
+    card.style.left = x + 'px';
+    card.style.top = y + 'px';
   }
 
   openStorageBrowserForNode(node) {
@@ -753,6 +1219,15 @@ export class WorkflowController {
           state: blocked ? 'BLOCKED' : 'PROPOSED',
           color: blocked ? 0xfb7185 : 0xf59e0b,
           label: display(decision.file_name, 'dataset file') + ' → ' + destination,
+          detail: {
+            transfer_id: decision.task_id,
+            label: display(decision.file_name, 'dataset file'),
+            source: 'CENTRAL',
+            destination: destination,
+            state: display(decision.result, blocked ? 'BLOCKED' : 'PROPOSED'),
+            privacy_policy: decision.privacy_policy,
+            dataset_id: this.state.uploadId
+          },
           onComplete: index === 0 ? function () {
             setStatusStrip('ga', 'DATASET DECISIONS ANIMATED — RECORDED STATE ONLY');
           } : null
@@ -778,6 +1253,16 @@ export class WorkflowController {
         state: display(transfer.state, 'WAITING'),
         color: color,
         label: display(transfer.label, transfer.transfer_id),
+        detail: {
+          transfer_id: transfer.transfer_id,
+          label: display(transfer.label, transfer.transfer_id),
+          source: transfer.source,
+          destination: transfer.destination,
+          state: transfer.state,
+          privacy_policy: transfer.privacy_policy,
+          recorded_at: transfer.recorded_at,
+          dataset_id: this.state.uploadId
+        },
         onComplete: index === 0 ? function () {
           setStatusStrip('transfer', 'DATASET TRANSFER STATES REPLAYED — NO LIVE PROGRESS');
         } : null
@@ -820,7 +1305,12 @@ export class WorkflowController {
       this.setStage('attacker');
       var attackGraph = buildAttackGraph(this.state.scene, result, scenario, this.state.inspection);
       this.scene.setView(attackGraph.nodes, attackGraph.links, { theme: 'dark', boundary: true });
-      this.scene.addPacket('SIMULATED_ATTACKER', 'ATTACK_TARGET', { state: 'SIMULATED', color: 0xfb7185 });
+      this.scene.addPacket('SIMULATED_ATTACKER', 'ATTACK_TARGET', {
+        state: 'SIMULATED',
+        color: 0xfb7185,
+        label: 'SIMULATED ATTACK — NOT REAL NETWORK ACTIVITY',
+        detail: { transfer_id: 'SIMULATED', label: 'SIMULATED ATTACK', source: 'SIMULATED_ATTACKER', destination: targetId, state: 'SIMULATED', dataset_id: this.state.uploadId }
+      });
       this.logEvent('Simulated threat executed for ' + display(this.state.inspection.report_id, 'selected dataset'));
       await delay(this.reducedMotion ? 100 : 700);
       await this.runDefense(result, scenario, attackGraph.targetId || targetId);
@@ -880,7 +1370,13 @@ export class WorkflowController {
         { x: targetNode.position.x, y: targetNode.position.y, z: targetNode.position.z }
       ], quarantineLink.path);
     }
-    this.scene.addPacket('SIMULATED_ATTACKER', 'QUARANTINED:' + targetId, { state: 'ISOLATED', color: 0xa78bfa, route: route });
+    this.scene.addPacket('SIMULATED_ATTACKER', 'QUARANTINED:' + targetId, {
+      state: 'ISOLATED',
+      color: 0xa78bfa,
+      route: route,
+      label: 'Simulated isolation — ' + targetId,
+      detail: { transfer_id: 'SIMULATED-ISOLATION', label: 'Simulated isolation', source: 'SIMULATED_ATTACKER', destination: targetId, state: 'ISOLATED', dataset_id: this.state.uploadId }
+    });
     defense.proposals.forEach(function (resource, index) {
       this.scene.addPacket('DATASET_FILES', 'REASSESSMENT_PROPOSAL:' + resource, {
         state: 'PROPOSED',

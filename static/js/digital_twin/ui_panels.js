@@ -72,7 +72,7 @@ export function showDetails(node) {
   var body = document.getElementById('dtw-details-body');
   if (title) title.textContent = display(node.label, 'Resource');
   if (id) id.textContent = 'ID: ' + display(node.id, '—');
-  if (kicker) kicker.textContent = display(node.meta && node.meta.kicker, 'NODE DETAILS');
+  if (kicker) kicker.textContent = display(node.meta && node.meta.kicker, 'NODE DETAILS') + (node.meta && node.meta.badge ? ' · ' + node.meta.badge : '');
   if (body) {
     body.textContent = '';
     var sections = (node.meta && node.meta.sections) || [{ title: 'Details', rows: [] }];

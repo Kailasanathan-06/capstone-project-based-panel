@@ -51,6 +51,50 @@
 </div>
 
 <!-- =========================================================================
+     SecureDT Edge Agent Release Information (verified against the artifact;
+     signature badge is green ONLY when Authenticode status is Valid)
+     ========================================================================= -->
+{% if agent_release %}
+<div class="card" style="margin-bottom: 22px; padding: 18px 22px;" id="agent-release-card">
+  <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+    <div>
+      <div class="text-xs text-dim text-mono">WINDOWS RELEASE &bull; SECUREDT EDGE AGENT</div>
+      <h2 class="card-title" style="margin-top: 4px;">SecureDT Edge Agent v{{ agent_release.version }}</h2>
+    </div>
+    {% if agent_release.signed_valid %}
+      <span class="badge badge-green">Verified signed production release</span>
+    {% else %}
+      <span class="badge badge-amber">Unsigned development build</span>
+    {% endif %}
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; font-size: 0.84rem; margin-bottom: 12px;">
+    <div class="info-block"><span class="text-dim text-xs">COMPATIBILITY</span><div>Windows 10/11 64-bit</div></div>
+    <div class="info-block"><span class="text-dim text-xs">PUBLISHER (AUTHENTICODE)</span><div>{{ agent_release.publisher }}</div></div>
+    <div class="info-block"><span class="text-dim text-xs">SIGNATURE STATUS</span><div>{{ agent_release.signature_status }}</div></div>
+    <div class="info-block"><span class="text-dim text-xs">FILE SIZE</span><div>{{ agent_release.size_bytes|filesizeformat }}</div></div>
+  </div>
+  <div class="info-block" style="margin-bottom: 12px;">
+    <span class="text-dim text-xs">SHA-256 CHECKSUM (verify your download before running)</span>
+    <div class="text-mono text-xs" style="word-break: break-all;">{{ agent_release.sha256 }}</div>
+  </div>
+  {% if not agent_release.signed_valid %}
+  <p class="text-xs" style="margin: 0 0 10px 0; color: var(--text-muted);">
+    This build is <strong>not Authenticode-signed</strong>: Microsoft Edge SmartScreen may warn during
+    download and Windows 11 Smart App Control may block execution. That is expected for an unsigned
+    build &mdash; do not disable security features. A signed production release requires a trusted-CA
+    code-signing certificate (see <span class="text-mono">docs/CODE_SIGNING.md</span>).
+  </p>
+  {% endif %}
+  <p class="text-xs" style="margin: 0; color: var(--text-muted);">
+    Verify after download in PowerShell: <span class="text-mono">Get-FileHash .\SecureDT_Edge_Agent.exe -Algorithm SHA256</span>
+    &mdash; it must match the checksum above. Installing: run the EXE (no administrator rights needed),
+    or use the signed installer when available. Config/logs are created safely under
+    <span class="text-mono">%LOCALAPPDATA%\SecureDT\EdgeAgent</span>.
+  </p>
+</div>
+{% endif %}
+
+<!-- =========================================================================
      How to Connect Friend's System Banner
      ========================================================================= -->
 <div class="card" style="background: linear-gradient(135deg, #eef2ff, #f0fdfa); border-color: #c7d2fe; margin-bottom: 22px; padding: 18px 22px;">

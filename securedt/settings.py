@@ -33,6 +33,21 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "True").strip().lower() in ("1", "true", 
 
 ALLOWED_HOSTS = ["*"] if DEBUG else (os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if os.environ.get("DJANGO_ALLOWED_HOSTS") else ["localhost", "127.0.0.1", "testserver"])
 
+# Production HTTPS (opt-in): local/LAN development stays on HTTP (the Edge
+# Agent pairing flow is LAN-based), but any public download deployment must
+# set DJANGO_HTTPS=true behind a TLS-terminating reverse proxy. Serving an
+# unsigned EXE over plain HTTP from a bare IP is exactly what makes Edge
+# SmartScreen warn on the download.
+DJANGO_HTTPS = os.environ.get("DJANGO_HTTPS", "").strip().lower() in ("1", "true", "yes")
+if DJANGO_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+
 # Application definition
 
 INSTALLED_APPS = [

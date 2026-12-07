@@ -1,11 +1,16 @@
 # CODE_SIGNING.md — SecureDT Edge Agent Authenticode
 
 ## Current status (honest)
-**No trusted code-signing certificate is configured on the build machine, and
-`signtool.exe` (Windows SDK) is not installed.** Current artifacts in `dist\`/`release\`
+**No trusted code-signing certificate is configured on the build machine.**
+`signtool.exe` IS present via the Windows SDK
+(`C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe`, just not on PATH);
+the missing piece is purely the CA-issued certificate. Current artifacts in `dist\`/`release\`
 are therefore **unsigned development builds**: `Get-AuthenticodeSignature` → `NotSigned`.
 Windows Smart App Control / enforced WDAC will likely block them on other machines.
 A self-signed certificate would NOT fix this and must not be presented as trusted.
+Signing workflow: `scripts\sign_edge_agent.ps1` (cert from the Windows store,
+DigiCert RFC 3161 timestamp, refuses self-signed certs by default); see
+`EDGE_DOWNLOAD_AND_SMARTSCREEN.md` for the full diagnosis and renewal notes.
 
 ## Signing workflow (ready to use once a real cert exists)
 1. Buy an OV/EV code-signing certificate from a trusted CA for your legal publisher identity.

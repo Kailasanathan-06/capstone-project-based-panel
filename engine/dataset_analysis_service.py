@@ -35,9 +35,11 @@ from datasets.models import (
     DatasetAnalysisReport,
 )
 from engine.storage_manager import (
+    append_storage_log,
     ensure_storage_destinations_initialized,
     replicate_file,
     get_destination_absolute_path,
+    write_storage_inventory,
 )
 from engine.digital_twin import DigitalTwin
 
@@ -823,6 +825,22 @@ def process_zip_dataset_upload(
     # -------------------------------------------------------------------------
     if execution_mode == "EXECUTION":
         set_stage(8, "RUNNING", "Execution Mode: Transferring and verifying physical files on disk...")
+        from engine.dataset_store import mec_device_folder, safe_relative_path, timestamped_folder_name
+        from engine.storage_manager import storage_root
+
+        stored_at = dj_timezone.localtime()
+        dataset_folder = timestamped_folder_name(stored_at, upload_id)
+        mec_device = mec_device_folder()
+        local_dataset_dir = Path(get_destination_absolute_path("LOCAL_STORAGE")) / dataset_folder
+        local_dataset_dir.mkdir(parents=True, exist_ok=False)
+        original_zip_path = local_dataset_dir / "original_dataset.zip"
+        with open(original_zip_path, "wb") as fh:
+            fh.write(archive_bytes)
+        archive_digest = hashlib.sha256(archive_bytes).hexdigest()
+        if hashlib.sha256(original_zip_path.read_bytes()).hexdigest() != archive_digest:
+            raise ValueError("Checksum mismatch while preserving the original dataset archive.")
+
+        tier_records: Dict[str, List[Dict[str, Any]]] = {}
         for item in inventory_items:
             dest_id = item["selected_destination"]
             if dest_id == "UNASSIGNED":
@@ -830,12 +848,17 @@ def process_zip_dataset_upload(
                 continue
 
             dest_obj = destinations.get(dest_id)
-            target_dir = Path(dest_obj.base_path) / "manual_uploads"
-            target_dir.mkdir(parents=True, exist_ok=True)
-            clean_filename = f"{ts}_{sanitize_filename(item['filename'])}"
-            target_path = target_dir / clean_filename
+            rel = safe_relative_path(item["relative_path"])
+            if dest_id == "LOCAL_STORAGE":
+                relative_key = f"{dataset_folder}/extracted/{rel}"
+            elif dest_id == "MEC_STORAGE":
+                relative_key = f"{mec_device}/{dataset_folder}/partitions/{rel}"
+            else:
+                relative_key = f"{dataset_folder}/partitions/{rel}"
+            target_path = Path(dest_obj.base_path) / relative_key
+            target_path.parent.mkdir(parents=True, exist_ok=True)
 
-            # Write file to target destination directory
+            # Write file to the timestamped dataset folder inside the target tier
             with open(target_path, "wb") as fh:
                 fh.write(item["file_bytes"])
 
@@ -854,13 +877,13 @@ def process_zip_dataset_upload(
                 dest_obj.save(update_fields=["used_bytes"])
 
                 # Record physical replica
-                ds_id = f"AI-TRI-{ts}-{item['sha256'][:6].upper()}"
+                ds_id = f"{upload_id}-{item['sha256'][:8].upper()}"
                 DatasetStorageReplica.objects.update_or_create(
-                    replica_id=f"REPL-{ds_id}-{dest_id}",
+                    replica_id=f"REPL-{ds_id}-{dest_id}-{item['sha256'][:8].upper()}",
                     defaults={
                         "dataset_id": ds_id,
                         "storage_destination": dest_obj,
-                        "relative_key": f"manual_uploads/{clean_filename}",
+                        "relative_key": relative_key,
                         "absolute_path": str(target_path),
                         "file_size_bytes": item["file_size"],
                         "sha256_checksum": item["sha256"],
@@ -883,6 +906,66 @@ def process_zip_dataset_upload(
                     processing_status="VERIFIED",
                     validation_status="VALID",
                 )
+                tier_records.setdefault(dest_id, []).append({
+                    "name": item["filename"],
+                    "original_relative_path": rel,
+                    "stored_relative_path": relative_key,
+                    "sha256": item["sha256"],
+                    "size_bytes": item["file_size"],
+                    "verification_status": "VERIFIED",
+                })
+
+        for tier in sorted({"LOCAL_STORAGE", *tier_records}):
+            records = tier_records.get(tier, [])
+            if tier == "LOCAL_STORAGE":
+                tier_dir = local_dataset_dir
+            elif tier == "MEC_STORAGE":
+                tier_dir = Path(get_destination_absolute_path(tier)) / mec_device / dataset_folder
+            else:
+                tier_dir = Path(get_destination_absolute_path(tier)) / dataset_folder
+            manifest = {
+                "schema": "securedt.storage.manifest.v1",
+                "dataset_id": upload_id,
+                "storage_tier": tier,
+                "storage_folder": dataset_folder,
+                "storage_root": str(storage_root()),
+                "mec_device_id": mec_device if tier == "MEC_STORAGE" else "",
+                "is_emulator": tier != "LOCAL_STORAGE",
+                "emulator_label": (
+                    "MEC EMULATOR - LOCAL FILESYSTEM" if tier == "MEC_STORAGE" else
+                    "LOCAL CLOUD EMULATOR - NOT A REAL CLOUD PROVIDER" if tier == "CLOUD_STORAGE" else ""
+                ),
+                "timezone": str(dj_timezone.get_current_timezone()),
+                "created_at": stored_at.isoformat(),
+                "original_zip": {
+                    "original_name": uploaded_file.name,
+                    "stored_file": "original_dataset.zip",
+                    "sha256": archive_digest,
+                    "size_bytes": len(archive_bytes),
+                },
+                "files": records,
+                "totals": {"file_count": len(records), "stored_bytes": sum(r["size_bytes"] for r in records)},
+            }
+            manifest_path = tier_dir / "manifest.json"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(manifest_path, "w", encoding="utf-8") as fh:
+                json.dump(manifest, fh, indent=2, sort_keys=True)
+            append_storage_log(
+                "LEGACY_TIER_MANIFEST_WRITTEN",
+                {"dataset_id": upload_id, "tier": tier, "folder": dataset_folder, "manifest": str(manifest_path)},
+            )
+        write_storage_inventory()
+        append_storage_log(
+            "LEGACY_DATASET_INGESTED",
+            {
+                "dataset_id": upload_id,
+                "folder": dataset_folder,
+                "storage_root": str(storage_root()),
+                "tiers": sorted(tier_records),
+                "original_zip_path": str(original_zip_path),
+                "stored_files": sum(len(v) for v in tier_records.values()),
+            },
+        )
 
         set_stage(8, "COMPLETED", f"Physical files placed and SHA-256 verified on disk.")
     else:

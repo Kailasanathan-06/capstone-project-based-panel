@@ -40,7 +40,12 @@ from datasets.models import (
     StoragePlacement,
 )
 from engine.dataset_analysis_service import classify_workload_file
-from engine.storage_manager import ensure_storage_destinations_initialized
+from engine.storage_manager import (
+    append_storage_log,
+    ensure_storage_destinations_initialized,
+    storage_root,
+    write_storage_inventory,
+)
 
 MAX_ARCHIVE_BYTES = 120 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024
@@ -75,20 +80,78 @@ def project_root() -> Path:
 
 
 def upload_root() -> Path:
-    return project_root() / "uploads" / "dataset_zips"
+    """Source/archive location for original ZIPs (inside the storage root)."""
+    return storage_root() / "Local_Storage"
 
 
 def staging_root() -> Path:
-    return project_root() / "data_storage" / "staging"
+    return storage_root() / "Storage_Logs" / "staging"
 
 
 def export_root() -> Path:
-    return project_root() / "data_storage" / "exports"
+    return storage_root() / "Storage_Logs" / "exports"
 
 
 def ensure_service_directories():
     for path in (upload_root(), staging_root(), export_root()):
         path.mkdir(parents=True, exist_ok=True)
+
+
+def timestamped_folder_name(created_at: datetime, dataset_id: str) -> str:
+    """Return ``YYYY-MM-DD_HH-MM-SS_DATASET-ID`` for a dataset storage folder."""
+    stamp = created_at.strftime("%Y-%m-%d_%H-%M-%S")
+    return f"{stamp}_{dataset_id}"
+
+
+def partition_folder_name(dataset_id: str, partition_id: str) -> str:
+    label = str(partition_id or "PART-GENERAL")
+    prefix = f"{dataset_id}-"
+    if label.startswith(prefix):
+        label = label[len(prefix):]
+    return safe_relative_path(label).replace("/", "-") or "PART-GENERAL"
+
+
+def mec_device_folder() -> str:
+    """Choose the MEC device folder. Live agents win over the labelled emulator."""
+    try:
+        from mec_manager.models import MECAgent
+
+        agent = (
+            MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False)
+            .order_by("device_id")
+            .first()
+        )
+        if agent and agent.device_id:
+            return safe_relative_path(agent.device_id).replace("/", "-")
+    except Exception:
+        pass
+    return "MEC-EMULATOR"
+
+
+def tier_dataset_directory(tier: str, dataset_folder: str, mec_device: str = "") -> Path:
+    """Return the root directory of one dataset inside a storage tier."""
+    from engine.storage_manager import get_destination_absolute_path
+
+    base = get_destination_absolute_path(tier)
+    if tier == "MEC_STORAGE":
+        return base / (mec_device or mec_device_folder()) / dataset_folder
+    return base / dataset_folder
+
+
+def tier_placement_key(
+    tier: str,
+    dataset_folder: str,
+    partition_folder: str,
+    relative_path: str,
+    mec_device: str = "",
+) -> str:
+    """Return the storage-root-relative key used for a real file placement."""
+    relative_path = safe_relative_path(relative_path)
+    if tier == "LOCAL_STORAGE":
+        return f"{dataset_folder}/extracted/{partition_folder}/{relative_path}"
+    device = (mec_device or mec_device_folder()) if tier == "MEC_STORAGE" else ""
+    prefix = f"{device}/{dataset_folder}" if device else dataset_folder
+    return f"{prefix}/partitions/{partition_folder}/{relative_path}"
 
 
 def generate_prefixed_id(prefix: str) -> str:
@@ -403,7 +466,10 @@ def choose_tier(manifest_file: Dict[str, Any], partition, relative_path: str, cl
 
 def write_physical_placement(staging_file: Path, destination: StorageDestination, relative_key: str) -> Tuple[Path, str, int]:
     safe_key = safe_relative_path(relative_key)
-    target = Path(destination.base_path) / "datasets" / safe_key
+    base = Path(destination.base_path).resolve()
+    target = (base / safe_key).resolve()
+    if base != target and base not in target.parents:
+        raise DatasetStoreError("Resolved placement path escapes the configured storage root.")
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(target.name + ".tmp_transfer")
     written = 0
@@ -419,6 +485,172 @@ def write_physical_placement(staging_file: Path, destination: StorageDestination
         raise DatasetStoreError("Checksum mismatch while writing staged file.")
     temp.replace(target)
     return target, actual_digest, written
+
+
+def _write_json_file(path: Path, payload: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    with open(temp, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, sort_keys=True, default=str)
+    temp.replace(path)
+
+
+def _tier_backend_label(tier: str) -> Tuple[str, bool]:
+    if tier == "LOCAL_STORAGE":
+        return "LOCAL_FILESYSTEM", False
+    if tier == "MEC_STORAGE":
+        return "MEC_EMULATOR_LOCAL_FILESYSTEM", True
+    return "LOCAL_CLOUD_EMULATOR", True
+
+
+def preserve_original_zip(tier_directory: Path, archive_bytes: bytes, original_name: str) -> Path:
+    """Copy the original uploaded ZIP into a tier dataset folder without altering it."""
+    tier_directory.mkdir(parents=True, exist_ok=True)
+    target = tier_directory / "original_dataset.zip"
+    expected = sha256_bytes(archive_bytes)
+    if target.exists():
+        if sha256_file(target) == expected:
+            return target
+        raise DatasetStoreError(f"Refusing to overwrite an existing dataset archive: {target.name}")
+    with open(target, "wb") as handle:
+        handle.write(archive_bytes)
+    if sha256_file(target) != expected:
+        target.unlink(missing_ok=True)
+        raise DatasetStoreError("Checksum mismatch while preserving the original dataset archive.")
+    return target
+
+
+def write_tier_manifest(
+    dataset: ManagedDataset,
+    tier: str,
+    dataset_folder: str,
+    mec_device: str,
+) -> Optional[Path]:
+    """Write the real-file manifest for one tier and verify each stored byte."""
+    from engine.storage_manager import get_destination_absolute_path
+
+    placements = list(
+        dataset.placements.filter(destination__destination_type=tier.split("_")[0], status="STORED")
+        .select_related("file", "partition", "destination")
+    )
+    if tier != "LOCAL_STORAGE" and not placements:
+        return None
+
+    tier_directory = tier_dataset_directory(tier, dataset_folder, mec_device)
+    tier_directory.mkdir(parents=True, exist_ok=True)
+    base = Path(get_destination_absolute_path(tier)).resolve()
+    backend, is_emulator = _tier_backend_label(tier)
+
+    files_payload = []
+    total_bytes = 0
+    for placement in placements:
+        absolute = (base / safe_relative_path(placement.actual_path or placement.relative_key)).resolve()
+        if base not in absolute.parents and absolute != base:
+            continue
+        try:
+            relative_to_dataset = absolute.relative_to(tier_directory.resolve())
+        except ValueError:
+            relative_to_dataset = Path(absolute.name)
+        exists = absolute.is_file()
+        actual_size = absolute.stat().st_size if exists else 0
+        checksum = sha256_file(absolute) if exists else ""
+        verified = exists and checksum == (placement.sha256_checksum or "")
+        if exists:
+            total_bytes += actual_size
+        files_payload.append(
+            {
+                "file_id": placement.file.file_id,
+                "partition_id": placement.partition.partition_id if placement.partition else "",
+                "original_relative_path": placement.file.relative_path,
+                "stored_relative_path": str(relative_to_dataset).replace("\\", "/"),
+                "absolute_path": str(absolute),
+                "size_bytes": actual_size,
+                "expected_size_bytes": placement.file.size_bytes,
+                "sha256": checksum,
+                "expected_sha256": placement.sha256_checksum,
+                "storage_status": placement.status,
+                "verification_status": "VERIFIED" if verified else "FAILED",
+                "verified": verified,
+            }
+        )
+
+    zip_copy = tier_directory / "original_dataset.zip"
+    manifest = {
+        "schema": "securedt.storage.manifest.v1",
+        "dataset_id": dataset.dataset_id,
+        "dataset_name": dataset.name,
+        "source_type": dataset.source_type,
+        "storage_tier": tier,
+        "storage_backend": backend,
+        "is_emulator": is_emulator,
+        "emulator_label": "MEC EMULATOR - LOCAL FILESYSTEM" if tier == "MEC_STORAGE" else (
+            "LOCAL CLOUD EMULATOR - NOT A REAL CLOUD PROVIDER" if tier == "CLOUD_STORAGE" else ""
+        ),
+        "mec_device_id": mec_device if tier == "MEC_STORAGE" else "",
+        "storage_folder": dataset_folder,
+        "storage_root": str(storage_root()),
+        "created_at": dataset.created_at.isoformat() if dataset.created_at else "",
+        "timezone": str(dj_timezone.get_current_timezone()),
+        "generated_at": dj_timezone.localtime().isoformat(),
+        "original_zip": {
+            "original_name": dataset.original_zip_name,
+            "stored_file": "original_dataset.zip" if zip_copy.is_file() else "",
+            "sha256": dataset.original_zip_sha256,
+            "size_bytes": zip_copy.stat().st_size if zip_copy.is_file() else 0,
+        },
+        "partitions": [
+            {
+                "partition_id": partition.partition_id,
+                "name": partition.name,
+                "suggested_destination": partition.suggested_destination,
+                "privacy_policy": partition.privacy_policy,
+                "file_count": partition.file_count,
+                "total_bytes": partition.total_bytes,
+            }
+            for partition in dataset.partitions.all()
+        ],
+        "files": files_payload,
+        "totals": {
+            "file_count": len(files_payload),
+            "stored_bytes": total_bytes,
+            "verified_files": sum(1 for item in files_payload if item["verified"]),
+        },
+    }
+    manifest_path = tier_directory / "manifest.json"
+    _write_json_file(manifest_path, manifest)
+    append_storage_log(
+        "TIER_MANIFEST_WRITTEN",
+        {
+            "dataset_id": dataset.dataset_id,
+            "tier": tier,
+            "folder": dataset_folder,
+            "manifest": str(manifest_path),
+            "files": len(files_payload),
+        },
+    )
+    return manifest_path
+
+
+def write_tier_artifacts(
+    dataset: ManagedDataset,
+    archive_bytes: bytes,
+    dataset_folder: str,
+    mec_device: str,
+) -> List[str]:
+    """Preserve the original ZIP and write a manifest in every used tier."""
+    written = []
+    for tier in ("LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"):
+        placements_exist = dataset.placements.filter(
+            destination__destination_type=tier.split("_")[0], status="STORED"
+        ).exists()
+        if tier != "LOCAL_STORAGE" and not placements_exist:
+            continue
+        tier_directory = tier_dataset_directory(tier, dataset_folder, mec_device)
+        preserve_original_zip(tier_directory, archive_bytes, dataset.original_zip_name)
+        manifest_path = write_tier_manifest(dataset, tier, dataset_folder, mec_device)
+        if manifest_path:
+            written.append(str(manifest_path))
+    return written
 
 
 @transaction.atomic
@@ -447,10 +679,12 @@ def ingest_zip(
         raise
 
     archive_digest = sha256_bytes(archive_bytes)
-    zip_target = upload_root() / dataset_id / safe_name
-    zip_target.parent.mkdir(parents=True, exist_ok=True)
-    with open(zip_target, "wb") as handle:
-        handle.write(archive_bytes)
+    now = dj_timezone.localtime()
+    dataset_folder = timestamped_folder_name(now, dataset_id)
+    mec_device = mec_device_folder()
+    local_directory = tier_dataset_directory("LOCAL_STORAGE", dataset_folder, mec_device)
+    local_directory.mkdir(parents=True, exist_ok=False)
+    zip_target = preserve_original_zip(local_directory, archive_bytes, safe_name)
 
     staging = extract_to_staging(archive_bytes, entries, dataset_id)
 
@@ -465,8 +699,11 @@ def ingest_zip(
         library_entry=library_entry,
         owner=owner,
         original_zip_name=safe_name,
-        original_zip_path=str(zip_target.relative_to(project_root())),
+        original_zip_path=str(zip_target),
         original_zip_sha256=archive_digest,
+        storage_folder=dataset_folder,
+        storage_root_path=str(storage_root()),
+        mec_device_id=mec_device,
         manifest_json=json.dumps(manifest, sort_keys=True),
         source_url=manifest["source_url"] or (library_entry.source_url if library_entry else ""),
         license_name=manifest["license"] or (library_entry.license_name if library_entry else ""),
@@ -474,6 +711,7 @@ def ingest_zip(
         total_files=len(entries),
         total_bytes=sum(entry["actual_size"] for entry in entries),
         status="PROCESSING",
+        created_at=now,
     )
 
     partition_lookup: Dict[str, Any] = {}
@@ -529,6 +767,7 @@ def ingest_zip(
             partition_lookup[partition_id] = partition
         policy = manifest_file.get("privacy_policy") or partition.privacy_policy or classification["policy"]
         declared_tier, policy_ok = choose_tier(manifest_file, partition, rel, classification)
+        partition_folder = partition_folder_name(dataset_id, partition.partition_id)
         generated_file_id = "FILE-" + hashlib.sha256(f"{dataset_id}:{rel}".encode()).hexdigest()[:12].upper()
         declared_file_id = str(manifest_file.get("file_id") or "")
         file_id = declared_file_id if declared_file_id.startswith(f"FILE-{dataset_id}-") else generated_file_id
@@ -575,7 +814,9 @@ def ingest_zip(
                 defaults={
                     "partition": partition,
                     "proposed_destination": declared_tier,
-                    "relative_key": f"{dataset_id}/{partition_id}/{rel}",
+                    "relative_key": tier_placement_key(
+                        declared_tier, dataset_folder, partition_folder, rel, mec_device
+                    ),
                     "status": "BLOCKED",
                     "validation_status": "POLICY_BLOCKED",
                     "validation_detail": f"Privacy policy {policy} forbids {declared_tier}.",
@@ -584,7 +825,7 @@ def ingest_zip(
 
         destination = destinations[final_tier]
         available = destination.capacity_bytes - destination.used_bytes
-        relative_key = f"{dataset_id}/{partition_id}/{rel}"
+        relative_key = tier_placement_key(final_tier, dataset_folder, partition_folder, rel, mec_device)
         placement, _ = StoragePlacement.objects.update_or_create(
             placement_id=make_placement_id(dataset_id, rel, final_tier),
             dataset=dataset,
@@ -651,7 +892,7 @@ def ingest_zip(
             },
         )
         placement.replica = replica
-        placement.actual_path = str(Path("datasets") / relative_key)
+        placement.actual_path = relative_key
         placement.actual_size_bytes = written
         placement.sha256_checksum = actual_digest
         placement.status = "STORED" if checksum_ok else "FAILED"
@@ -673,6 +914,32 @@ def ingest_zip(
     dataset.stored_files = stored_count
     dataset.status = "AVAILABLE" if stored_count == dataset.total_files else ("PARTIAL" if stored_count else "FAILED")
     dataset.save(update_fields=["stored_files", "status"])
+
+    try:
+        manifests = write_tier_artifacts(dataset, archive_bytes, dataset_folder, mec_device)
+    except Exception as exc:  # noqa: BLE001
+        manifests = []
+        audit_event(
+            "TIER_ARTIFACT_WRITE_ERROR",
+            f"Original ZIP/manifest preservation failed: {exc}",
+            {"dataset_id": dataset_id, "storage_folder": dataset_folder, "source_ip": source_ip},
+            severity="HIGH",
+        )
+    write_storage_inventory()
+    append_storage_log(
+        "DATASET_INGESTED",
+        {
+            "dataset_id": dataset_id,
+            "dataset_folder": dataset_folder,
+            "storage_root": str(storage_root()),
+            "destination_tiers": sorted({p.destination.destination_type for p in dataset.placements.filter(status="STORED")}),
+            "stored_files": stored_count,
+            "total_files": dataset.total_files,
+            "total_bytes": dataset.total_bytes,
+            "original_zip_path": str(zip_target),
+            "manifests": manifests,
+        },
+    )
     shutil.rmtree(staging, ignore_errors=True)
     return dataset
 
@@ -712,19 +979,19 @@ def tier_status(dataset_id: str = "") -> List[Dict[str, Any]]:
         elif destination.destination_type == "MEC":
             agent = online_agents.first()
             connection = "CONNECTED" if agent else "OFFLINE / NO LIVE AGENT"
-            device_id = agent.device_id if agent else "MEC-UNASSIGNED"
+            device_id = agent.device_id if agent else "MEC-EMULATOR"
             live = bool(agent)
             emulator = not bool(agent)
             note = (
                 "Live MEC agent inventory." if agent else
-                "No approved online MEC agent. Files shown from the labeled MEC emulator root; live browsing unavailable."
+                "MEC EMULATOR - LOCAL FILESYSTEM. No approved online MEC agent; files are stored under the labelled emulator root."
             )
         else:
             connection = "EMULATOR ONLINE" if Path(destination.base_path).is_dir() else "STORAGE ERROR"
             device_id = "CLOUD-EMU-001"
             live = Path(destination.base_path).is_dir()
             emulator = True
-            note = "Local cloud emulator; not a real cloud provider."
+            note = "LOCAL CLOUD EMULATOR - not a real cloud provider."
         capacity = int(destination.capacity_bytes or 0)
         tiers.append(
             {
@@ -762,13 +1029,21 @@ def tier_tree(tier: str, dataset_id: str = "") -> Dict[str, Any]:
     destination = next((d for d in destinations.values() if d.destination_type == tier.upper()), None)
     if destination is None:
         raise DatasetStoreError(f"Unknown storage tier: {tier}")
-    root = Path(destination.base_path) / "datasets"
+    root = Path(destination.base_path)
     placements = StoragePlacement.objects.filter(destination=destination, status="STORED").select_related(
         "file", "partition", "dataset"
     )
+    target_folder = ""
     if dataset_id:
         placements = placements.filter(dataset__dataset_id=dataset_id)
+        target_folder = (
+            ManagedDataset.objects.filter(dataset_id=dataset_id).values_list("storage_folder", flat=True).first() or ""
+        )
     placement_map = {p.actual_path: p for p in placements}
+    folder_map = {
+        record["storage_folder"]: record["dataset_id"]
+        for record in ManagedDataset.objects.exclude(storage_folder="").values("storage_folder", "dataset_id")
+    }
 
     tree: Dict[str, Any] = {}
     flat: List[Dict[str, Any]] = []
@@ -776,23 +1051,27 @@ def tier_tree(tier: str, dataset_id: str = "") -> Dict[str, Any]:
         for path in sorted(root.rglob("*")):
             if not path.is_file() or path.name.startswith(".") or path.suffix == ".tmp_transfer":
                 continue
-            relative = str(path.relative_to(Path(destination.base_path)))
+            relative = str(path.relative_to(Path(destination.base_path))).replace("\\", "/")
+            if target_folder and target_folder not in relative.split("/"):
+                continue
             parts = relative.split("/")
             node = tree
             for part in parts[:-1]:
                 node = node.setdefault(part, {})
             placement = placement_map.get(relative)
+            matched_dataset_id = next((folder_map[part] for part in parts if part in folder_map), "")
             item = {
                 "name": path.name,
                 "relative_key": relative,
                 "size_bytes": path.stat().st_size,
                 "file_id": placement.file.file_id if placement else "",
-                "dataset_id": placement.dataset.dataset_id if placement else (parts[1] if len(parts) > 1 else ""),
+                "dataset_id": placement.dataset.dataset_id if placement else matched_dataset_id,
                 "partition_id": placement.partition.partition_id if placement and placement.partition else "",
                 "privacy_policy": placement.file.privacy_policy if placement else "UNKNOWN",
                 "validation_status": placement.validation_status if placement else "UNREGISTERED",
                 "placed_at": placement.placed_at.isoformat() if placement and placement.placed_at else "",
                 "is_registered": bool(placement),
+                "is_artifact": path.name in {"manifest.json", "original_dataset.zip"},
                 "preview_url": f"/api/storage/files/{placement.file.file_id}/preview/" if placement else "",
                 "download_url": f"/api/storage/files/{placement.file.file_id}/download/" if placement else "",
             }
@@ -823,6 +1102,9 @@ def serialize_dataset(dataset: ManagedDataset) -> Dict[str, Any]:
         "license_name": dataset.license_name,
         "original_zip_name": dataset.original_zip_name,
         "original_zip_sha256": dataset.original_zip_sha256,
+        "storage_folder": dataset.storage_folder,
+        "mec_device_id": dataset.mec_device_id,
+        "timezone": str(dj_timezone.get_current_timezone()),
         "status": dataset.status,
         "privacy_policy": dataset.privacy_policy,
         "total_files": dataset.total_files,
@@ -1087,7 +1369,7 @@ def export_complete_dataset(dataset_id: str, user=None, request=None) -> Dataset
             ),
         )
     export.status = "COMPLETED"
-    export.relative_path = str(target.relative_to(project_root()))
+    export.relative_path = str(target)
     export.size_bytes = target.stat().st_size
     export.sha256_checksum = digest.hexdigest()
     export.completed_at = dj_timezone.now()

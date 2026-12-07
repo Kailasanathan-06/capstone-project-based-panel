@@ -177,6 +177,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 MEDICAL_DATASET_DIR = Path(os.environ.get("MEDICAL_DATASET_DIR", str(BASE_DIR / "data_storage" / "medical_datasets")))
 PROCESSED_IMAGE_DIR = Path(os.environ.get("PROCESSED_IMAGE_DIR", str(BASE_DIR / "data_storage" / "processed_medical_images")))
 
+# Real three-tier storage root. When unset, engine.storage_manager uses
+# pathlib.Path.home() / "SecureDT" (e.g. C:\Users\<user>\SecureDT on Windows).
+SECUREDT_STORAGE_ROOT = os.environ.get("SECUREDT_STORAGE_ROOT", "").strip()
+
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

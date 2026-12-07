@@ -42,7 +42,7 @@ from engine.dataset_store import (
     storage_overview,
     tier_tree,
 )
-from engine.storage_manager import ensure_storage_destinations_initialized
+from engine.storage_manager import ensure_storage_destinations_initialized, storage_root
 
 AUTH_CLASSES = [SessionAuthentication, TokenAuthentication]
 
@@ -273,6 +273,7 @@ def managed_dataset_list_api(request):
                     "source_type": item.source_type,
                     "status": item.status,
                     "original_zip_name": item.original_zip_name,
+                    "storage_folder": item.storage_folder,
                     "total_files": item.total_files,
                     "stored_files": item.stored_files,
                     "total_bytes": item.total_bytes,
@@ -419,9 +420,10 @@ def dataset_original_download_api(request, dataset_id: str):
         return _error(exc, 404)
     if not dataset.original_zip_path:
         return _error(DatasetStoreError("No original ZIP is associated with this dataset."), 404)
-    path = (Path(settings.BASE_DIR) / safe_relative_path(dataset.original_zip_path)).resolve()
-    root = (Path(settings.BASE_DIR) / "uploads").resolve()
-    if root not in path.parents or not path.is_file():
+    raw_path = Path(dataset.original_zip_path)
+    path = (raw_path if raw_path.is_absolute() else storage_root() / raw_path).resolve()
+    allowed_roots = [storage_root().resolve(), (Path(settings.BASE_DIR) / "uploads").resolve()]
+    if not any(root == path or root in path.parents for root in allowed_roots) or not path.is_file():
         return _error(DatasetStoreError("Original ZIP is unavailable."), 404)
     log_access(request.user, dataset, "DOWNLOAD_ORIGINAL_ZIP", dataset_id, True, request)
     return _file_response(path, dataset.original_zip_name, "application/zip")
@@ -560,9 +562,11 @@ def dataset_export_download_api(request, dataset_id: str, export_id: str):
     export = DatasetExportRecord.objects.filter(export_id=export_id, dataset=dataset, status="COMPLETED").first()
     if export is None or not export.relative_path:
         return _error(DatasetStoreError("Completed export not found."), 404)
-    path = (Path(settings.BASE_DIR) / safe_relative_path(export.relative_path)).resolve()
-    exports_root = (Path(settings.BASE_DIR) / "data_storage" / "exports").resolve()
-    if exports_root not in path.parents or not path.is_file():
+    raw_path = Path(export.relative_path)
+    path = (raw_path if raw_path.is_absolute() else storage_root() / raw_path).resolve()
+    exports_root = (storage_root() / "Storage_Logs" / "exports").resolve()
+    legacy_exports_root = (Path(settings.BASE_DIR) / "data_storage" / "exports").resolve()
+    if not any(root == path or root in path.parents for root in (exports_root, legacy_exports_root)) or not path.is_file():
         return _error(DatasetStoreError("Export archive is unavailable."), 404)
     log_access(request.user, dataset, "DOWNLOAD_EXPORT", export_id, True, request)
     return _file_response(path, f"{dataset_id}_complete.zip", "application/zip")

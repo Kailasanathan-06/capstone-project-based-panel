@@ -492,8 +492,11 @@ class ManagedDataset(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="managed_datasets"
     )
     original_zip_name = models.CharField("Original ZIP Name", max_length=255)
-    original_zip_path = models.CharField("Stored ZIP Path (relative)", max_length=500, blank=True)
+    original_zip_path = models.CharField("Stored ZIP Path (absolute or storage-relative)", max_length=500, blank=True)
     original_zip_sha256 = models.CharField("Original ZIP SHA-256", max_length=64, blank=True)
+    storage_folder = models.CharField("Timestamped Storage Folder", max_length=200, blank=True)
+    storage_root_path = models.CharField("Storage Root Path", max_length=500, blank=True)
+    mec_device_id = models.CharField("MEC Device Folder", max_length=100, blank=True)
     manifest_json = models.TextField("Validated Manifest JSON", blank=True)
     source_url = models.CharField("Source URL", max_length=500, blank=True)
     license_name = models.CharField("License / Usage", max_length=200, blank=True)

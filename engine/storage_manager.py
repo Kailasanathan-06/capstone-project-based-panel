@@ -35,7 +35,7 @@ STORAGE_DESTINATION_SPECS = {
         "destination_id": "LOCAL_STORAGE",
         "name": "Hospital Local Edge Storage Tier",
         "destination_type": "LOCAL",
-        "relative_dir": "data_storage/local_storage",
+        "relative_dir": "Local_Storage",
         "is_emulator": False,
         "privacy_tier_allowed": "LOCAL_ONLY",
         "capacity_bytes": 50 * 1024 * 1024 * 1024,  # 50 GB
@@ -45,7 +45,7 @@ STORAGE_DESTINATION_SPECS = {
         "destination_id": "MEC_STORAGE",
         "name": "Hospital MEC Node Micro-Datacenter Storage Tier",
         "destination_type": "MEC",
-        "relative_dir": "data_storage/mec_storage",
+        "relative_dir": "MEC_Storage",
         "is_emulator": False,
         "privacy_tier_allowed": "TRUSTED_EDGE",
         "capacity_bytes": 200 * 1024 * 1024 * 1024,  # 200 GB
@@ -55,29 +55,117 @@ STORAGE_DESTINATION_SPECS = {
         "destination_id": "CLOUD_STORAGE",
         "name": "Central Cloud Storage Repository Tier",
         "destination_type": "CLOUD",
-        "relative_dir": "data_storage/cloud_storage",
+        "relative_dir": "Cloud_Storage",
         "is_emulator": True,
         "privacy_tier_allowed": "CLOUD_ALLOWED",
         "capacity_bytes": 1000 * 1024 * 1024 * 1024,  # 1 TB
-        "description": "Scalable public cloud tier for de-identified general medical datasets and benchmarks.",
+        "description": "Local cloud emulator (not a real cloud provider) for de-identified general medical datasets and benchmarks.",
     },
 }
 
+STORAGE_LOG_DIR_NAME = "Storage_Logs"
+STORAGE_OPERATIONS_LOG = "storage_operations.log"
+STORAGE_INVENTORY_JSON = "storage_inventory.json"
+
+
+def storage_root() -> Path:
+    """Return the configured SecureDT storage root.
+
+    The default is ``C:\\Users\\<CURRENT_WINDOWS_USERNAME>\\SecureDT`` and is
+    resolved from ``pathlib.Path.home()`` so no username is ever hard-coded.
+    Deployments (and tests) may override it through ``SECUREDT_STORAGE_ROOT``.
+    """
+    configured = getattr(settings, "SECUREDT_STORAGE_ROOT", "") or os.environ.get("SECUREDT_STORAGE_ROOT")
+    root = Path(configured).expanduser() if configured else (Path.home() / "SecureDT")
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def storage_logs_dir() -> Path:
+    logs = storage_root() / STORAGE_LOG_DIR_NAME
+    logs.mkdir(parents=True, exist_ok=True)
+    return logs
+
+
+def append_storage_log(operation: str, details: Optional[Dict[str, Any]] = None, level: str = "INFO") -> None:
+    """Append one JSON-lines audit record to Storage_Logs/storage_operations.log."""
+    record = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "level": str(level).upper(),
+        "operation": operation,
+        "details": details or {},
+    }
+    try:
+        with open(storage_logs_dir() / STORAGE_OPERATIONS_LOG, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True, default=str) + "\n")
+    except OSError:
+        pass
+
+
+def write_storage_inventory() -> Path:
+    """Persist an on-disk inventory of every configured storage tier."""
+    from datasets.models import DatasetStorageReplica, StorageDestination, StoragePlacement
+
+    inventory: Dict[str, Any] = {
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "storage_root": str(storage_root()),
+        "tiers": {},
+    }
+    for dest_id, spec in STORAGE_DESTINATION_SPECS.items():
+        tier_path = get_destination_absolute_path(dest_id, create=False)
+        file_count = 0
+        total_bytes = 0
+        dataset_folders = []
+        if tier_path.is_dir():
+            for entry in tier_path.rglob("*"):
+                if not entry.is_file() or entry.name.startswith(".") or entry.suffix == ".tmp_transfer":
+                    continue
+                try:
+                    total_bytes += entry.stat().st_size
+                    file_count += 1
+                except OSError:
+                    continue
+            dataset_folders = sorted(
+                child.name for child in tier_path.iterdir()
+                if child.is_dir() and not child.name.startswith(".")
+            )
+        destination = StorageDestination.objects.filter(destination_id=dest_id).first()
+        inventory["tiers"][dest_id] = {
+            "destination_id": dest_id,
+            "name": spec["name"],
+            "destination_type": spec["destination_type"],
+            "base_path": str(tier_path),
+            "is_emulator": spec["is_emulator"],
+            "file_count": file_count,
+            "used_bytes": total_bytes,
+            "capacity_bytes": int(destination.capacity_bytes) if destination else spec["capacity_bytes"],
+            "dataset_folders": dataset_folders,
+            "registered_placements": StoragePlacement.objects.filter(destination=destination).count() if destination else 0,
+            "verified_replicas": DatasetStorageReplica.objects.filter(
+                storage_destination=destination, replication_status="VERIFIED"
+            ).count() if destination else 0,
+        }
+    target = storage_logs_dir() / STORAGE_INVENTORY_JSON
+    with open(target, "w", encoding="utf-8") as handle:
+        json.dump(inventory, handle, indent=2, sort_keys=True, default=str)
+    return target
+
 
 def get_project_base_dir() -> Path:
-    """Return the Django project root directory."""
+    """Return the Django project root directory (legacy helper)."""
     return Path(getattr(settings, "BASE_DIR", Path(".")))
 
 
-def get_destination_absolute_path(destination_id: str) -> Path:
+def get_destination_absolute_path(destination_id: str, create: bool = True) -> Path:
     """Resolve and ensure the absolute filesystem directory for a storage tier."""
     spec = STORAGE_DESTINATION_SPECS.get(destination_id.upper())
     if not spec:
-        # Fallback to local storage subfolder
-        p = get_project_base_dir() / "data_storage" / destination_id.lower()
+        # Fallback to a secure subfolder of the configured storage root.
+        p = storage_root() / destination_id
     else:
-        p = get_project_base_dir() / spec["relative_dir"]
-    p.mkdir(parents=True, exist_ok=True)
+        p = storage_root() / spec["relative_dir"]
+    if create:
+        p.mkdir(parents=True, exist_ok=True)
     return p
 
 
@@ -100,6 +188,7 @@ def ensure_storage_destinations_initialized() -> Dict[str, Any]:
     """
     from datasets.models import StorageDestination
 
+    storage_logs_dir()
     destinations = {}
     for dest_id, spec in STORAGE_DESTINATION_SPECS.items():
         abs_path = get_destination_absolute_path(dest_id)
@@ -109,6 +198,7 @@ def ensure_storage_destinations_initialized() -> Dict[str, Any]:
         if not keep_file.exists():
             with open(keep_file, "w", encoding="utf-8") as fh:
                 fh.write(f"SecureDT Verified Storage Node: {dest_id}\nInitialized: {datetime.now(timezone.utc).isoformat()}\n")
+            append_storage_log("TIER_INITIALIZED", {"tier": dest_id, "path": str(abs_path)})
 
         # Calculate current directory usage
         used_bytes = 0
@@ -133,6 +223,10 @@ def ensure_storage_destinations_initialized() -> Dict[str, Any]:
             },
         )
         destinations[dest_id] = obj
+
+    inventory_path = storage_logs_dir() / STORAGE_INVENTORY_JSON
+    if not inventory_path.exists():
+        write_storage_inventory()
 
     return destinations
 
@@ -238,11 +332,22 @@ def replicate_file(
                 "is_available": False,
             },
         )
+        append_storage_log(
+            "REPLICATION_BLOCKED",
+            {"dataset_id": dataset_id, "destination": dest.destination_id, "reason": violation_reason},
+            level="WARNING",
+        )
+        write_storage_inventory()
         return False, f"BLOCKED_BY_POLICY: {violation_reason}", replica
 
     # Verify source file presence
     src = Path(source_path)
     if not src.exists() or not src.is_file():
+        append_storage_log(
+            "REPLICATION_SOURCE_MISSING",
+            {"dataset_id": dataset_id, "destination": dest.destination_id, "source": source_path},
+            level="ERROR",
+        )
         return False, f"Source file does not exist on disk: {source_path}", None
 
     src_size = src.stat().st_size
@@ -273,6 +378,11 @@ def replicate_file(
                     "last_verified_at": dj_timezone.now(),
                 },
             )
+            append_storage_log(
+                "REPLICATION_IDEMPOTENT",
+                {"dataset_id": dataset_id, "destination": dest.destination_id, "key": obj_key},
+            )
+            write_storage_inventory()
             return True, "Replica already verified and identical on target storage (idempotent).", replica
 
     # Mark as COPYING
@@ -304,6 +414,12 @@ def replicate_file(
             replica.replication_status = "FAILED"
             replica.last_error = f"Integrity error: checksum mismatch (expected {src_checksum}, got {dest_checksum})"
             replica.save()
+            append_storage_log(
+                "REPLICATION_CHECKSUM_MISMATCH",
+                {"dataset_id": dataset_id, "destination": dest.destination_id, "key": obj_key},
+                level="ERROR",
+            )
+            write_storage_inventory()
             return False, replica.last_error, replica
 
         # Atomically replace final file
@@ -323,6 +439,17 @@ def replicate_file(
         # Update destination usage
         dest.used_bytes = (dest.used_bytes or 0) + replica.file_size_bytes
         dest.save(update_fields=["used_bytes"])
+        append_storage_log(
+            "REPLICATION_VERIFIED",
+            {
+                "dataset_id": dataset_id,
+                "destination": dest.destination_id,
+                "key": obj_key,
+                "bytes": replica.file_size_bytes,
+                "sha256": dest_checksum,
+            },
+        )
+        write_storage_inventory()
 
         return True, "Physical dataset replica verified and stored successfully.", replica
 
@@ -332,6 +459,12 @@ def replicate_file(
         replica.replication_status = "FAILED"
         replica.last_error = f"Replication transfer error: {str(exc)}"
         replica.save()
+        append_storage_log(
+            "REPLICATION_FAILED",
+            {"dataset_id": dataset_id, "destination": dest.destination_id, "key": obj_key, "error": str(exc)},
+            level="ERROR",
+        )
+        write_storage_inventory()
         return False, replica.last_error, replica
 
 
@@ -399,8 +532,7 @@ def export_storage_inventory_csv(output_path: Optional[str] = None) -> str:
     from datasets.models import StorageDestination, DatasetStorageReplica
 
     ensure_storage_destinations_initialized()
-    base_dir = get_project_base_dir()
-    out_file = Path(output_path) if output_path else (base_dir / "data_storage" / "storage_inventory_export.csv")
+    out_file = Path(output_path) if output_path else (storage_logs_dir() / "storage_inventory_export.csv")
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
     with open(out_file, "w", newline="", encoding="utf-8") as csvfile:

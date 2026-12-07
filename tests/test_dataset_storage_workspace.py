@@ -36,8 +36,9 @@ def streamed_content(response):
 @contextmanager
 def isolated_storage():
     with TemporaryDirectory() as tmp:
-        with override_settings(BASE_DIR=Path(tmp)):
-            yield Path(tmp)
+        storage_root = Path(tmp) / "SecureDT"
+        with override_settings(BASE_DIR=Path(tmp), SECUREDT_STORAGE_ROOT=str(storage_root)):
+            yield storage_root
 
 
 def build_test_archive(blocked_cloud_policy="CLOUD_ALLOWED"):
@@ -170,9 +171,9 @@ class ManagedDatasetStorageTests(TestCase):
             self.assertEqual(dataset.stored_files, dataset.total_files)
 
             tier_roots = {
-                "LOCAL": root / "data_storage" / "local_storage",
-                "MEC": root / "data_storage" / "mec_storage",
-                "CLOUD": root / "data_storage" / "cloud_storage",
+                "LOCAL": root / "Local_Storage",
+                "MEC": root / "MEC_Storage",
+                "CLOUD": root / "Cloud_Storage",
             }
             expected = {
                 "LOCAL": "local_partition/sample.csv",
@@ -180,9 +181,19 @@ class ManagedDatasetStorageTests(TestCase):
                 "CLOUD": "cloud_partition/notes.txt",
             }
             for tier, rel in expected.items():
-                matches = list((tier_roots[tier] / "datasets").rglob(Path(rel).name))
+                matches = list(tier_roots[tier].rglob(Path(rel).name))
                 self.assertTrue(matches, f"No physical file found in {tier} for {rel}")
                 self.assertEqual(matches[0].read_bytes(), payload[rel])
+
+            local_folder = root / "Local_Storage" / dataset.storage_folder
+            self.assertTrue((local_folder / "original_dataset.zip").is_file())
+            self.assertEqual((local_folder / "original_dataset.zip").read_bytes(), archive_bytes)
+            for tier in ("LOCAL", "MEC", "CLOUD"):
+                manifests = list(tier_roots[tier].rglob("manifest.json"))
+                self.assertTrue(manifests, f"No manifest found in {tier}")
+                manifest_payload = json.loads(manifests[0].read_text(encoding="utf-8"))
+                self.assertEqual(manifest_payload["dataset_id"], dataset.dataset_id)
+                self.assertEqual(manifest_payload["storage_tier"], f"{tier}_STORAGE")
 
             placements = StoragePlacement.objects.filter(dataset=dataset, status="STORED")
             self.assertTrue(placements.filter(destination__destination_type="LOCAL").exists())
@@ -200,9 +211,10 @@ class ManagedDatasetStorageTests(TestCase):
 
             for tier in ("LOCAL", "MEC", "CLOUD"):
                 tree = tier_tree(tier, dataset.dataset_id)
-                self.assertTrue(tree["files"])
+                registered = [item for item in tree["files"] if item["is_registered"]]
+                self.assertTrue(registered)
                 self.assertTrue(tree["tree"])
-                for item in tree["files"]:
+                for item in registered:
                     self.assertEqual(item["dataset_id"], dataset.dataset_id)
                     self.assertTrue(item["partition_id"])
                     self.assertIn("/api/storage/files/", item["preview_url"])
@@ -261,7 +273,7 @@ class ManagedDatasetStorageTests(TestCase):
 
             export = export_complete_dataset(dataset.dataset_id, self.user)
             self.assertEqual(export.status, "COMPLETED")
-            export_path = root / export.relative_path
+            export_path = Path(export.relative_path)
             self.assertTrue(export_path.is_file())
             with zipfile.ZipFile(export_path) as archive:
                 self.assertIsNone(archive.testzip())
@@ -274,7 +286,7 @@ class ManagedDatasetStorageTests(TestCase):
             placement = StoragePlacement.objects.filter(
                 dataset=dataset, file__relative_path="cloud_partition/notes.txt", status="STORED"
             ).first()
-            (root / "data_storage" / "cloud_storage" / placement.actual_path).unlink()
+            (root / "Cloud_Storage" / placement.actual_path).unlink()
 
             failed = export_complete_dataset(dataset.dataset_id, self.user)
             self.assertEqual(failed.status, "FAILED")
@@ -316,8 +328,10 @@ class ManagedDatasetStorageTests(TestCase):
             response = self.client.post(reverse("managed_dataset_upload_api"), {"file": uploaded})
             self.assertEqual(response.status_code, 201)
             dataset_id = response.json()["dataset"]["dataset_id"]
-
-            self.assertTrue((root / "uploads" / "dataset_zips" / dataset_id / "api_three_tier.zip").is_file())
+            stored = ManagedDataset.objects.get(dataset_id=dataset_id)
+            original_zip = root / "Local_Storage" / stored.storage_folder / "original_dataset.zip"
+            self.assertTrue(original_zip.is_file())
+            self.assertEqual(original_zip.read_bytes(), archive_bytes)
 
             detail = self.client.get(reverse("managed_dataset_detail_api", args=[dataset_id]))
             self.assertEqual(detail.status_code, 200)

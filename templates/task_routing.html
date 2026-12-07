@@ -340,7 +340,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (pipeLabel) { pipeLabel.textContent='Complete'; pipeLabel.className='badge badge-success'; }
 
-    const mecIds = ['MEC-001','MEC-002','MEC-003','CLOUD'];
+    let mecIds = ['CLOUD'];
+    try {
+      const mecs = await SecureDT.api('/mec/');
+      mecIds = mecs.filter(m => m.is_online && m.is_approved && !m.is_revoked)
+        .map(m => m.device_id).concat('CLOUD');
+    } catch (e) { console.warn('Could not load connected MECs:', e); }
     const dest = mecIds[Math.floor(Math.random()*mecIds.length)];
     const isMEC = dest.startsWith('MEC-');
     document.getElementById('rn-mec')?.classList.remove('active-route');

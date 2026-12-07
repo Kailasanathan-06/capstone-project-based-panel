@@ -11,6 +11,9 @@ This agent runs on MEC (Multi-access Edge Computing) nodes and:
 6. Receives and executes authorized tasks
 7. Returns results through the Django API
 8. Handles network changes and reconnection with exponential backoff
+9. Once connected, closes the CMD window and keeps running detached in the
+   background (log file only). Stop it with `stop`; use --foreground to stay
+   in the CMD window instead.
 """
 
 import argparse
@@ -19,7 +22,9 @@ import json
 import logging
 import os
 import platform
+import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -85,6 +90,7 @@ APPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Loc
 CONFIG_DIR = Path(os.environ.get("SECUREDT_AGENT_HOME") or (APPDATA / "SecureDT" / "EdgeAgent"))
 CONFIG_FILE = CONFIG_DIR / "config.json"
 LOG_FILE = CONFIG_DIR / "agent.log"
+PID_FILE = CONFIG_DIR / "agent.pid"
 
 # Default configuration
 DEFAULT_CONFIG = {
@@ -205,6 +211,161 @@ class ConfigManager:
     
     def is_registered(self) -> bool:
         return bool(self.config.get("device_id") and self.config.get("auth_token"))
+
+
+# =============================================================================
+# Background (detached) operation
+# =============================================================================
+# After the agent connects to the MEC server, the foreground CMD window
+# closes and a detached copy keeps running in the background with no window
+# (stdout/stderr go to the log file). Use `stop` to end it, `status` to check.
+
+def _pid_alive(pid) -> bool:
+    if not pid:
+        return False
+    try:
+        if PSUTIL_AVAILABLE:
+            return psutil.pid_exists(pid)
+    except Exception:
+        pass
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def read_background_pid():
+    try:
+        return int(PID_FILE.read_text().strip())
+    except Exception:
+        return None
+
+
+def background_pid_if_running():
+    pid = read_background_pid()
+    return pid if _pid_alive(pid) else None
+
+
+def write_background_pid():
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        PID_FILE.write_text(str(os.getpid()))
+    except Exception:
+        pass
+
+
+def clear_background_pid():
+    try:
+        if read_background_pid() == os.getpid():
+            PID_FILE.unlink()
+    except Exception:
+        pass
+
+
+def stop_background_agent() -> bool:
+    pid = background_pid_if_running()
+    if not pid:
+        print("No background MEC agent is running.")
+        return False
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    else:
+        os.kill(pid, signal.SIGTERM)
+    try:
+        if read_background_pid() == pid:
+            PID_FILE.unlink()
+    except Exception:
+        pass
+    print(f"Background MEC agent (PID {pid}) stopped.")
+    return True
+
+
+def _clean_child_env() -> Dict[str, str]:
+    """Environment for the detached copy.
+
+    A frozen (PyInstaller) parent inherits bootloader variables pointing at
+    its own temporary extraction folder; when this foreground process exits,
+    the bootloader deletes that folder. If the background copy inherits
+    those variables it starts against the deleted folder and its bundled
+    imports fail, so strip them (and the folder's PATH entry) here.
+    """
+    mei = getattr(sys, "_MEIPASS", None)
+    env: Dict[str, str] = {}
+    for key, value in os.environ.items():
+        upper = key.upper()
+        if upper.startswith(("_MEI", "_PYI", "PYI")) or "MEIPASS" in upper:
+            continue
+        if upper == "PATH" and mei:
+            parts = [p for p in value.split(os.pathsep) if p.strip().lower() != str(mei).lower()]
+            value = os.pathsep.join(parts)
+        env[key] = value
+    return env
+
+
+def relaunch_in_background(server_url: str) -> int:
+    """Spawn a detached, window-less copy of this agent and return its PID."""
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable, "run", "--background"]
+    else:
+        cmd = [sys.executable, str(Path(__file__).resolve()), "run", "--background"]
+    if server_url:
+        cmd += ["--server", server_url]
+
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("SECUREDT_AGENT_DEBUG_ENV"):
+        try:
+            (CONFIG_DIR / "parent-env.json").write_text(
+                json.dumps(dict(os.environ), indent=1, sort_keys=True), encoding="utf-8"
+            )
+        except Exception:
+            pass
+    log_handle = open(LOG_FILE, "ab")
+    kwargs = dict(
+        stdin=subprocess.DEVNULL,
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        close_fds=True,
+        env=_clean_child_env(),
+    )
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        proc = subprocess.Popen(cmd, **kwargs)
+    finally:
+        log_handle.close()
+    logger.info(f"Background MEC agent started (PID {proc.pid}); log: {LOG_FILE}")
+    return proc.pid
+
+
+def background_requested(args) -> bool:
+    """Foreground is the default only when explicitly requested."""
+    if getattr(args, "foreground", False):
+        return False
+    if os.environ.get("SECUREDT_AGENT_FOREGROUND"):
+        return False
+    return True
+
+
+def enter_background(server_url: str) -> bool:
+    """Hand over to a detached background agent; the caller then exits so
+    the CMD window closes."""
+    existing = background_pid_if_running()
+    if existing and existing != os.getpid():
+        print(f"[OK] MEC agent already running in background (PID {existing}). Closing CMD.")
+    else:
+        pid = relaunch_in_background(server_url)
+        print(f"[OK] Connected to MEC server at {server_url}")
+        print(f"     Agent is now running in the BACKGROUND (PID {pid}). This CMD window will close.")
+        print(f"     Log file: {LOG_FILE}")
+        print("     Stop it anytime with: SecureDT_Edge_Agent.exe stop")
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    return True
 
 
 # =============================================================================
@@ -333,7 +494,7 @@ class APIClient:
             "pairing_code": pairing_code,
             "system_name": system_name or socket.gethostname(),
             "server_url": server_url,
-            "agent_version": "1.0.0",
+            "agent_version": VERSION,
         }
 
         response = self._request_with_retry("POST", url, json=data, timeout=15)
@@ -519,7 +680,31 @@ class MECAgent:
         
         logger.info(f"Registration successful! Device ID: {result.get('device_id')}")
         return True
-    
+
+    def try_heartbeat_once(self) -> bool:
+        """Send a single heartbeat (no retry loop). True when the server
+        acknowledges it - i.e. this agent is connected."""
+        try:
+            telemetry = self.telemetry.collect()
+            telemetry["current_task"] = ""
+            telemetry["task_count"] = 0
+            telemetry["agent_version"] = VERSION
+            telemetry["status"] = "ONLINE"
+            url = f"{self.config.get('server_url')}/api/mec/heartbeat/"
+            data = {
+                "mec_id": self.config.get("device_id"),
+                "auth_token": self.config.get("auth_token"),
+                "server_url": self.config.get("server_url"),
+                **telemetry,
+            }
+            resp = self.api_client.session.post(url, json=data, timeout=10)
+            if resp.status_code == 200:
+                return True
+            logger.warning(f"Heartbeat probe not acknowledged (HTTP {resp.status_code})")
+        except Exception as exc:
+            logger.warning(f"Heartbeat probe failed: {exc}")
+        return False
+
     def start_heartbeat(self):
         """Start the heartbeat loop."""
         def heartbeat_loop():
@@ -529,7 +714,7 @@ class MECAgent:
                     telemetry = self.telemetry.collect()
                     telemetry["current_task"] = self.executor.current_task.get("task_id", "") if self.executor.current_task else ""
                     telemetry["task_count"] = 1 if self.executor.current_task else 0
-                    telemetry["agent_version"] = "1.0.0"
+                    telemetry["agent_version"] = VERSION
                     telemetry["status"] = "ONLINE"
                     
                     result = self.api_client.heartbeat(telemetry)
@@ -618,11 +803,15 @@ def main():
     
     parser = argparse.ArgumentParser(description=f"{PRODUCT_NAME} for Edge-Cloud Task Scheduling")
     parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {VERSION}")
-    parser.add_argument("command", nargs="?", choices=["register", "run", "status"], default="run",
+    parser.add_argument("command", nargs="?", choices=["register", "run", "status", "stop"], default="run",
                         help="Command to execute")
     parser.add_argument("--server", "-s", help="Django server URL")
     parser.add_argument("--pairing-code", "-p", help="Registration pairing code")
     parser.add_argument("--name", "-n", help="System name for registration")
+    parser.add_argument("--background", action="store_true",
+                        help="Internal: run detached in background with no CMD window")
+    parser.add_argument("--foreground", action="store_true",
+                        help="Stay in the foreground CMD window even after connecting")
     
     args = parser.parse_args()
     
@@ -644,11 +833,30 @@ def main():
             print(f"     Device ID: {agent.config.get('device_id')}")
             print(f"     Auth Token: {agent.config.get('auth_token')[:16]}...")
             print("     Status: PENDING - the server must approve this MEC before tasks run.")
+            if background_requested(args) and agent.try_heartbeat_once():
+                enter_background(server_url)
+                return
+            print("     Run without --foreground to start in the background (CMD closes after connecting).")
         else:
             print("\n[FAILED] Registration failed!")
             sys.exit(1)
 
     elif args.command == "run":
+        if args.background:
+            # Detached child: no prompts, no CMD window. Heartbeat/task loops
+            # run until `stop` is used or the process is terminated.
+            server_url = normalize_server_url(args.server) if args.server else agent.config.get("server_url")
+            agent.config.set("server_url", server_url)
+            if not agent.config.is_registered():
+                logger.error("Background agent is not registered; run in foreground once to register.")
+                sys.exit(1)
+            write_background_pid()
+            try:
+                agent.run()
+            finally:
+                clear_background_pid()
+            return
+
         server_url = normalize_server_url(args.server) if args.server else prompt_server_url(agent.config.get("server_url"))
         agent.config.set("server_url", server_url)
         print(f"[INFO] Connecting to MEC server at {server_url}")
@@ -662,8 +870,15 @@ def main():
                 print("\n[FAILED] Registration failed!")
                 sys.exit(1)
 
+        if background_requested(args):
+            if agent.try_heartbeat_once():
+                enter_background(server_url)
+                return
+            print("[WARN] Server did not acknowledge the heartbeat yet; staying in the foreground CMD window.")
+            print("       Use --foreground to always stay in foreground, or fix the server/signoff and retry.")
+
         agent.run()
-    
+
     elif args.command == "status":
         if agent.config.is_registered():
             print(f"Device ID: {agent.config.get('device_id')}")
@@ -672,6 +887,11 @@ def main():
             print(f"Registered: Yes")
         else:
             print("Agent not registered")
+        pid = background_pid_if_running()
+        print(f"Background agent: {'running (PID ' + str(pid) + ')' if pid else 'not running'}")
+
+    elif args.command == "stop":
+        stop_background_agent()
 
 
 if __name__ == "__main__":

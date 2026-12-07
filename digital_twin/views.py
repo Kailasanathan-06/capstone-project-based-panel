@@ -198,8 +198,10 @@ class DigitalTwinViewSet(viewsets.ViewSet):
             if row:
                 active_counts[row] = active_counts.get(row, 0) + 1
 
+        from mec_manager.services import connected_mec_queryset
+
         mecs = []
-        for agent in MECAgent.objects.all().order_by("device_id"):
+        for agent in connected_mec_queryset():
             rid = agent.device_id.upper()
             res = state_by_id.get(rid)
             if res:
@@ -466,7 +468,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
 
         workflow_stages = [
             stage(1, "infrastructure", "Infrastructure Overview", "CENTRAL", "CENTRAL",
-                  "AVAILABLE", f"{connected_mecs} connected of {len(mecs)} registered MEC agents.", "BACKEND"),
+                  "AVAILABLE", f"{connected_mecs} connected MEC server(s) (EXE + pairing code, approved, online).", "BACKEND"),
             stage(2, "dataset_source", "Dataset Source Selection", "CLIENT", "CENTRAL",
                   "AVAILABLE" if latest_upload else "PENDING",
                   f"Latest sanitized upload record: {latest_upload['upload_id']}" if latest_upload

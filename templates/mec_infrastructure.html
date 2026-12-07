@@ -78,9 +78,9 @@
   <h2 id="mec-kpi-h" class="visually-hidden">MEC Summary</h2>
   <div class="kpi-grid" role="list">
     <article class="kpi-card" role="listitem">
-      <span class="kpi-label">Total MECs</span>
+      <span class="kpi-label">Connected MECs</span>
       <span class="kpi-value primary" id="total-mecs">--</span>
-      <div class="kpi-meta"><span class="kpi-trend">Registered nodes</span></div>
+      <div class="kpi-meta"><span class="kpi-trend">EXE + pairing code, approved &amp; online</span></div>
     </article>
     <article class="kpi-card" role="listitem">
       <span class="kpi-label">Online (Approved)</span>
@@ -223,23 +223,26 @@ document.addEventListener('DOMContentLoaded', () => {
     return Math.floor(sec/86400)+'d ago';
   }
 
-  function updateSummary(mecs) {
-    const total=mecs.length;
-    const online=mecs.filter(m=>m.is_online && m.is_approved && !m.is_revoked).length;
+  function updateSummary(mecs, connected) {
+    // Only connected MEC servers are counted/shown as nodes. Pending devices
+    // remain visible solely in the approval queue below so the server can
+    // approve a MEC that paired via the EXE + pairing code.
+    const total=connected.length;
+    const online=total;
     const pending=mecs.filter(m=>!m.is_approved && !m.is_revoked).length;
-    const offline=total-online-pending;
+    const offline=0;
     document.getElementById('total-mecs').textContent=total;
     document.getElementById('online-mecs').textContent=online;
     document.getElementById('pending-mecs').textContent=pending;
     document.getElementById('offline-mecs').textContent=offline;
-    document.getElementById('online-pct').textContent=total?Math.round(online/total*100)+'% approved':'0%';
-    const avgCpu=mecs.reduce((s,m)=>s+(m.cpu||0),0)/(total||1);
-    const avgRam=mecs.reduce((s,m)=>s+(m.ram||0),0)/(total||1);
+    document.getElementById('online-pct').textContent=total?Math.round(online/total*100)+'% connected':'0%';
+    const avgCpu=connected.reduce((s,m)=>s+(m.cpu||0),0)/(total||1);
+    const avgRam=connected.reduce((s,m)=>s+(m.ram||0),0)/(total||1);
     document.getElementById('avg-cpu').textContent=avgCpu.toFixed(1)+'%';
     document.getElementById('avg-ram').textContent=avgRam.toFixed(1)+'%';
-    document.getElementById('total-tasks-running').textContent=mecs.reduce((s,m)=>s+(m.task_count||0),0);
+    document.getElementById('total-tasks-running').textContent=connected.reduce((s,m)=>s+(m.task_count||0),0);
     const badge=document.getElementById('mec-count-badge');
-    if (badge) badge.textContent=total+' Node'+(total!==1?'s':'')+' Registered';
+    if (badge) badge.textContent=total+' Connected MEC Server'+(total!==1?'s':'');
   }
 
   function renderPendingApprovals(mecs) {
@@ -269,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const container=document.getElementById('mec-grid');
     if (!container) return;
     if (!mecs.length) {
-      container.innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--color-text-muted);padding:var(--space-12);"><p>No MEC agents registered yet.</p><button class="btn btn-primary" style="margin-top:var(--space-4);" onclick="document.getElementById('register-mec-btn').click()">Register First MEC</button></div>';
+      container.innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--color-text-muted);padding:var(--space-12);"><p>No connected MEC server yet. Connect another system with the Edge Agent EXE + pairing code, then approve it above.</p></div>';
       return;
     }
     container.innerHTML = mecs.map(mec => {
@@ -309,9 +312,10 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadMECs() {
     try {
       const mecs = await SecureDT.api('/mec/');
-      renderMECGrid(mecs);
+      const connected = mecs.filter(m=>m.is_online && m.is_approved && !m.is_revoked);
+      renderMECGrid(connected);
       renderPendingApprovals(mecs);
-      updateSummary(mecs);
+      updateSummary(mecs, connected);
     } catch(err) { console.error('Failed to load MECs:', err); }
   }
 

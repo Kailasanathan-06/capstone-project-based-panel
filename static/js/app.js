@@ -326,7 +326,7 @@ function renderKPIs(data) {
   };
   set('kpi-total-mecs', data.total_mecs ?? 0);
   set('kpi-online-mecs', data.online_mecs ?? 0);
-  set('kpi-offline-mecs', (data.offline_mecs ?? 0) + (data.revoked_mecs ?? 0));
+  set('kpi-offline-mecs', data.offline_mecs ?? 0);
   set('kpi-active-tasks', data.active_tasks ?? 0);
   $('#kpi-queued') && (document.getElementById('kpi-queued').textContent = `Queued: ${sc.QUEUED || 0}`);
   set('kpi-completed-tasks', data.completed_tasks ?? 0);
@@ -342,9 +342,10 @@ function renderKPIs(data) {
 function renderMECGrid(mecs) {
   const container = $('#mec-grid');
   if (!container) return;
-  state.mecs = mecs || [];
+  // Only connected MEC servers (EXE + pairing code, approved, online) shown.
+  state.mecs = (mecs || []).filter(m => m.is_online && m.is_approved && !m.is_revoked);
   if (!state.mecs.length) {
-    container.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg><p>No MEC agents registered yet</p></div>`;
+    container.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg><p>No connected MEC server yet</p></div>`;
     return;
   }
   container.innerHTML = state.mecs.map(m => `

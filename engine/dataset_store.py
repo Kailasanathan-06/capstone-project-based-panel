@@ -114,13 +114,9 @@ def partition_folder_name(dataset_id: str, partition_id: str) -> str:
 def mec_device_folder() -> str:
     """Choose the MEC device folder. Live agents win over the labelled emulator."""
     try:
-        from mec_manager.models import MECAgent
+        from mec_manager.services import connected_mec_queryset
 
-        agent = (
-            MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False)
-            .order_by("device_id")
-            .first()
-        )
+        agent = connected_mec_queryset().first()
         if agent and agent.device_id:
             return safe_relative_path(agent.device_id).replace("/", "-")
     except Exception:
@@ -956,12 +952,12 @@ def placement_file_path(placement: StoragePlacement) -> Path:
 
 def tier_status(dataset_id: str = "") -> List[Dict[str, Any]]:
     destinations = ensure_storage_destinations_initialized()
-    from mec_manager.models import MECAgent
+    from mec_manager.services import connected_mec_queryset
 
     import platform
     import socket
 
-    online_agents = MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False).order_by("device_id")
+    online_agents = connected_mec_queryset()
     tiers = []
     for destination in destinations.values():
         used = recalculate_destination_usage(destination)

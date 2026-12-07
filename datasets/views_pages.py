@@ -40,6 +40,7 @@ from datasets.models import (
 )
 from tasks.models import Task
 from mec_manager.models import MECAgent, Heartbeat, PairingCode
+from mec_manager.services import connected_mec_queryset, is_connected_mec, refresh_mec_status
 from engine.storage_manager import (
     ensure_storage_destinations_initialized,
     calculate_file_sha256,
@@ -114,8 +115,10 @@ def get_real_dashboard_metrics():
     twin = DigitalTwin()
     twin_states = twin.states()
 
-    # MEC agent real database check
-    mec_agent = MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False).first()
+    # MEC agent real database check: only a connected MEC server counts
+    # (EXE + pairing code, approved, online, fresh heartbeat, not revoked).
+    refresh_mec_status()
+    mec_agent = connected_mec_queryset().first()
     mec_online = mec_agent is not None
 
     storage_nodes = []
@@ -428,8 +431,9 @@ def digital_twin_view(request):
             s["trust"] = val
             s["trust_score"] = val
 
-    mec_agents = MECAgent.objects.all().order_by("-is_online", "device_id")
-    mec_online_count = MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False).count()
+    refresh_mec_status()
+    mec_agents = connected_mec_queryset()
+    mec_online_count = mec_agents.count()
 
     # Local Storage stats
     local_dest = destinations.get("LOCAL_STORAGE")
@@ -472,7 +476,8 @@ def digital_twin_api(request):
     twin = DigitalTwin()
     snapshot = twin.snapshot()
 
-    mec_agents = list(MECAgent.objects.values(
+    refresh_mec_status()
+    mec_agents = list(connected_mec_queryset().values(
         "device_id", "system_name", "is_online", "last_heartbeat", "hostname", "operating_system"
     ))
 
@@ -732,39 +737,11 @@ def edge_system_view(request):
 
     server_lan_url = f"http://{lan_ip}:8000" if ":" not in server_host else f"http://{server_host}"
 
-    # Retrieve all registered MEC agents
-    mec_agents = list(MECAgent.objects.all().order_by("-is_online", "device_id"))
-    if not mec_agents:
-        default_agent = MECAgent.objects.create(
-            device_id="MEC-001",
-            system_name="Hospital Ward Edge Gateway (MEC-001)",
-            auth_token="sdt_mec_tok_" + secrets.token_hex(16),
-            hostname="hospital-edge-gw-01",
-            operating_system="Linux Ubuntu 22.04 LTS (Edge RT)",
-            agent_version="v2.4-edge",
-            is_online=True,
-            is_approved=True,
-            approved_at=dj_timezone.now(),
-            last_known_ip="192.168.10.45",
-            last_heartbeat=dj_timezone.now(),
-            last_seen=dj_timezone.now(),
-        )
-        Heartbeat.objects.create(
-            mec=default_agent,
-            timestamp=dj_timezone.now(),
-            cpu_usage=28.4,
-            ram_usage=36.2,
-            disk_usage=14.8,
-            available_storage=187.5,
-            status="ONLINE",
-            network_latency=12.5,
-            hostname="hospital-edge-gw-01",
-            os_info="Linux Ubuntu 22.04.4 LTS (GNU/Linux 5.15.0-107-generic x86_64)",
-            cpu_info="Intel Xeon E3-1275 v6 @ 3.80GHz (8 cores)",
-            storage_info="512 GB NVMe SSD (M.2 PCIe 3.0 x4) - /mnt/mec_storage",
-            processor_info="Hardware Crypto Engine (AES-NI / SHA Extensions)",
-        )
-        mec_agents = [default_agent]
+    # Only connected MEC servers are shown: paired from another system with
+    # the EXE + pairing code, approved, online and with a fresh heartbeat.
+    # No default/fabricated MEC is created when none is connected.
+    refresh_mec_status()
+    mec_agents = list(connected_mec_queryset())
 
     # Gather local workstation edge telemetry
     local_info = {
@@ -889,6 +866,7 @@ echo The agent will ask for the SERVER NETWORK IP on every launch.
 echo On a mobile hotspot the server IP changes - enter the current one.
 echo.
 echo Starting agent (registration is automatic on first run)...
+echo After connecting, this CMD closes and the agent keeps running in the BACKGROUND.
 SecureDT_Edge_Agent.exe run --pairing-code "{active_code.code}" --name "%FRIEND_SYSTEM_NAME%"
 if %ERRORLEVEL% NEQ 0 (
     echo.
@@ -898,8 +876,9 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo Agent stopped. The server must approve your MEC in
-echo MEC Infrastructure before it becomes ONLINE and receives tasks.
+echo Connected - the agent is now running in the BACKGROUND (no CMD window).
+echo The server must approve your MEC in MEC Infrastructure before it becomes
+echo ONLINE and receives tasks. Stop it anytime with: SecureDT_Edge_Agent.exe stop
 pause
 """
 
@@ -920,6 +899,12 @@ INSTRUCTIONS:
 4. On the SERVER PC, open MEC Infrastructure -> Pending MEC Approval and
    click Approve for your device. Only the server can approve a MEC.
 5. Once approved, the device shows as ONLINE and can receive tasks.
+6. After connecting, the CMD window closes automatically and the agent keeps
+   running in the BACKGROUND (no window; log in
+   %LOCALAPPDATA%\\SecureDT\\EdgeAgent\\agent.log).
+   Stop it with: SecureDT_Edge_Agent.exe stop
+   Check it with: SecureDT_Edge_Agent.exe status
+   Add --foreground on `run` if you want to watch it in CMD instead.
 """
 
     mem_zip = io.BytesIO()
@@ -940,14 +925,19 @@ INSTRUCTIONS:
 @authentication_classes([])
 @permission_classes([AllowAny])
 def edge_system_register_friend_api(request):
-    """Directly connect/register a friend's edge system from the dashboard."""
+    """Register a friend's system as PENDING only.
+
+    A MEC server counts as connected only when that system runs the Edge
+    Agent EXE with a pairing code, is approved by the server and sends fresh
+    heartbeats. This form must not fabricate an approved/online MEC or an
+    invented heartbeat, so the new agent stays pending (offline, unapproved)
+    until the real EXE connects and the server approves it.
+    """
     system_name = request.data.get("system_name", "").strip() or "Friend's External Edge PC"
     hostname = request.data.get("hostname", "").strip() or "friend-edge-pc"
     operating_system = request.data.get("operating_system", "").strip() or "Windows 11 Pro 64-bit"
     ip_address = request.data.get("ip_address", "").strip() or "192.168.1.108"
-    storage_gb = float(request.data.get("storage_gb", 100.0))
 
-    # Generate device id
     count = MECAgent.objects.count() + 1
     device_id = f"MEC-FRIEND-{count:02d}"
 
@@ -960,11 +950,9 @@ def edge_system_register_friend_api(request):
             "last_known_ip": ip_address,
             "auth_token": "sdt_friend_tok_" + secrets.token_hex(16),
             "agent_version": "v2.4-edge-exe",
-            "is_online": True,
-            "is_approved": True,
-            "approved_at": dj_timezone.now(),
-            "last_heartbeat": dj_timezone.now(),
-            "last_seen": dj_timezone.now(),
+            "is_online": False,
+            "is_approved": False,
+            "approved_at": None,
         }
     )
     if not created:
@@ -972,28 +960,7 @@ def edge_system_register_friend_api(request):
         agent.hostname = hostname
         agent.operating_system = operating_system
         agent.last_known_ip = ip_address
-        agent.is_online = True
-        agent.last_heartbeat = dj_timezone.now()
-        agent.last_seen = dj_timezone.now()
-        agent.save()
-
-    # Create active heartbeat
-    Heartbeat.objects.create(
-        mec=agent,
-        timestamp=dj_timezone.now(),
-        cpu_usage=21.5,
-        ram_usage=34.8,
-        disk_usage=16.4,
-        available_storage=storage_gb * 0.85,
-        status="ONLINE",
-        network_latency=14.2,
-        hostname=hostname,
-        os_info=operating_system,
-        cpu_info="AMD Ryzen 7 5800H / Intel Core i7 (8 Cores)",
-        storage_info=f"{int(storage_gb)} GB NVMe Dedicated Partition",
-        processor_info="Hardware Crypto Extensions (AES-NI)",
-        task_count=0,
-    )
+        agent.save(update_fields=["system_name", "hostname", "operating_system", "last_known_ip"])
 
     return JsonResponse({
         "success": True,
@@ -1001,16 +968,22 @@ def edge_system_register_friend_api(request):
         "system_name": agent.system_name,
         "hostname": agent.hostname,
         "ip_address": agent.last_known_ip,
-        "status": "ONLINE",
-        "message": f"Successfully connected '{agent.system_name}' ({agent.device_id}) as an external edge node!",
+        "status": "PENDING",
+        "message": (
+            f"'{agent.system_name}' ({agent.device_id}) is registered as pending. "
+            "Run SecureDT_Edge_Agent.exe on that PC with the pairing code, then approve it in "
+            "MEC Infrastructure -> Pending MEC Approval. It appears as a connected MEC server "
+            "only after the EXE connects with fresh heartbeats."
+        ),
     })
 
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def edge_systems_live_api(request):
-    """Live polling API returning status of all edge systems (Local, Hospital MEC, Friend Nodes)."""
-    agents = list(MECAgent.objects.all().order_by("-is_online", "device_id"))
+    """Live polling API returning only connected MEC servers."""
+    refresh_mec_status()
+    agents = list(connected_mec_queryset())
     data = []
 
     for a in agents:
@@ -1041,11 +1014,19 @@ def edge_systems_live_api(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def edge_system_check_api(request):
-    """Real-time connection diagnostic probe for edge systems."""
-    device_id = (request.data.get("device_id") if hasattr(request, "data") else None) or request.GET.get("device_id", "MEC-001")
+    """Real-time connection diagnostic probe for connected MEC servers only."""
+    device_id = (request.data.get("device_id") if hasattr(request, "data") else None) or request.GET.get("device_id", "")
     start_time = datetime.now()
 
+    refresh_mec_status()
     agent = MECAgent.objects.filter(device_id=device_id).first()
+    if not is_connected_mec(agent):
+        return JsonResponse({
+            "success": False,
+            "connected": False,
+            "device_id": device_id,
+            "error": "MEC server is not connected. Run the Edge Agent EXE with a pairing code on that system and approve it on the server.",
+        }, status=404)
     system_name = agent.system_name if agent else "Hospital MEC Micro-Datacenter"
 
     # 1. Token validation
@@ -1270,7 +1251,8 @@ def _dataset_partitions(inventory):
 
 def _storage_tier_snapshot():
     ensure_storage_destinations_initialized()
-    connected_mecs = MECAgent.objects.filter(is_approved=True, is_online=True).count()
+    refresh_mec_status()
+    connected_mecs = connected_mec_queryset().count()
     snapshot = {}
     for destination in StorageDestination.objects.all():
         capacity = int(destination.capacity_bytes or 0)

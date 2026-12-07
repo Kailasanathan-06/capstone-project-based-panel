@@ -3,16 +3,17 @@ Digital Twin
 ============
 
 Maintains the continuous virtual state of the real (simulated) resources:
-LOCAL, registered MEC-1..N and CLOUD.
+LOCAL, connected MEC servers and CLOUD.
 
 The Digital Twin tracks CPU, memory, network latency, energy, active tasks,
 availability, trust and security risk, and exposes that state to the scheduler
 and the frontend. When an attack event occurs the twin updates the affected
 virtual resource so that the scheduler can react.
 
-This version dynamically loads resources from the MEC Manager database.
-Every registered MEC appears in the twin; `availability` mirrors its real
-ONLINE/OFFLINE state taken from the latest heartbeat. No device is fabricated.
+Only connected MEC servers appear in the twin: a MEC paired from another
+system with the Edge Agent EXE + pairing code, approved by the server,
+online, not revoked and with a fresh heartbeat. Pending, offline, stale or
+revoked MECs are removed from the twin entirely. No device is fabricated.
 """
 
 import os
@@ -165,8 +166,9 @@ class DigitalTwin:
         - CLOUD: explicitly labeled as simulated execution tier (SIMULATED_CLOUD).
         """
         try:
-            from mec_manager.models import MECAgent
-            agents = list(MECAgent.objects.all().select_related())
+            from mec_manager.services import connected_mec_queryset
+
+            agents = list(connected_mec_queryset().select_related())
         except Exception:
             agents = []
 
@@ -236,7 +238,8 @@ class DigitalTwin:
                 "clahe_only",
             ]
 
-        # Configure registered MEC agents with heartbeat telemetry and stale detection
+        # Only connected MEC servers (EXE + pairing code, approved, online,
+        # fresh heartbeat, not revoked) enter the twin.
         try:
             from django.utils import timezone
             now = timezone.now()
@@ -244,13 +247,11 @@ class DigitalTwin:
             from datetime import datetime, timezone as dt_tz
             now = datetime.now(dt_tz.utc)
 
-        heartbeat_timeout = 35.0  # seconds
-
         for agent in agents:
             resource_id = agent.device_id.upper()
             freshness = (now - agent.last_seen).total_seconds() if agent.last_seen else 999999.0
-            is_stale = freshness > heartbeat_timeout
-            is_eligible = bool(agent.is_approved and agent.is_online and not agent.is_revoked and not is_stale)
+            is_stale = False
+            is_eligible = True
 
             try:
                 latest_beat = agent.heartbeats.order_by("-timestamp").first()
@@ -290,18 +291,11 @@ class DigitalTwin:
                 "clahe_only",
             ]
 
-            if not agent.is_online or agent.is_revoked:
-                mec_res._status = "REVOKED" if agent.is_revoked else "OFFLINE"
-            elif not agent.is_approved:
-                mec_res._status = "PENDING"
-            elif is_stale:
-                mec_res._status = "STALE_OFFLINE"
-            else:
-                mec_res._status = "SAFE"
+            mec_res._status = "SAFE"
 
             self.resources[resource_id] = mec_res
 
-        # Do NOT fabricate MEC devices here - the twin mirrors only registered agents.
+        # Do NOT fabricate MEC devices here - the twin mirrors only connected MEC servers.
 
         # Set resource order: LOCAL, MECs (sorted by device_id), CLOUD
         all_resource_ids = list(self.resources.keys())

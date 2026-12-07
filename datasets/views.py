@@ -708,10 +708,10 @@ def _classify_dataset_file(filename, default_policy=None, default_dest=None):
     if any(k in name_lower for k in ["xray", "x-ray", "scan", "image", "chest", "dicom", "png", "jpg", "jpeg", "lab", "pathology", "ecg"]) or ext in [".png", ".jpg", ".jpeg", ".dcm", ".nii"]:
         return {
             "tier": "MEC_STORAGE",
-            "tier_name": "MEC Edge Node (MEC-001 Edge)",
+            "tier_name": "Connected MEC Server",
             "policy": "TRUSTED_EDGE",
             "category": "Radiological Imaging & Edge Diagnostics",
-            "rationale": "Medical imaging scan or acute diagnostic laboratory telemetry routed to MEC-001 Edge Server for low-latency inference acceleration under trusted hardware boundary."
+            "rationale": "Medical imaging scan or acute diagnostic laboratory telemetry routed to the connected MEC server for low-latency inference acceleration under trusted hardware boundary."
         }
 
     # 3. Cloud Storage: Appointments, schedules, de-identified benchmarking
@@ -728,7 +728,7 @@ def _classify_dataset_file(filename, default_policy=None, default_dest=None):
     if default_dest and default_policy:
         tier_names = {
             "LOCAL_STORAGE": "Local Storage (On-Prem Secure Vault)",
-            "MEC_STORAGE": "MEC Edge Node (MEC-001 Edge)",
+            "MEC_STORAGE": "Connected MEC Server",
             "CLOUD_STORAGE": "Cloud Storage Tier (AWS S3 Global Sync)",
         }
         return {
@@ -999,7 +999,7 @@ def manual_dataset_upload_api(request):
             "bytes": sum(f["file_size"] for f in mec_files),
             "size_formatted": _format_bytes(sum(f["file_size"] for f in mec_files)),
             "policy": "TRUSTED_EDGE",
-            "tier_name": "MEC Edge Node (MEC-001 Edge)",
+            "tier_name": "Connected MEC Server",
         },
         "cloud": {
             "count": len(cloud_files),

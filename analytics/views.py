@@ -15,7 +15,7 @@ from django.utils import timezone
 from datetime import timedelta
 
 from mec_manager.models import MECAgent, Heartbeat
-from mec_manager.services import refresh_mec_status
+from mec_manager.services import connected_mec_queryset, refresh_mec_status
 from tasks.models import Task, TaskQueueHistory
 from cloud.models import GoogleDriveFile
 from engine.ai_engine import AIEngine
@@ -33,8 +33,10 @@ class AnalyticsViewSet(viewsets.ViewSet):
 
     def overview(self, request):
         self._refresh()
-        total = MECAgent.objects.count()
-        online = MECAgent.objects.filter(is_online=True, is_approved=True, is_revoked=False).count()
+        # Only connected MEC servers (EXE + pairing code, approved, online,
+        # fresh heartbeat) are counted/shown; all other MECs are removed.
+        online = connected_mec_queryset().count()
+        total = online
         revoked = MECAgent.objects.filter(is_revoked=True).count()
 
         status_counts = {
@@ -51,9 +53,9 @@ class AnalyticsViewSet(viewsets.ViewSet):
         )
 
         hour = timezone.now() - timedelta(hours=1)
-        beats = Heartbeat.objects.filter(timestamp__gte=hour)
-        if not beats.exists():
-            beats = Heartbeat.objects.all().order_by("-timestamp")[:50]
+        beats = Heartbeat.objects.filter(
+            timestamp__gte=hour, mec_id__in=connected_mec_queryset().values_list("id", flat=True)
+        )
         agg = beats.aggregate(
             cpu=Avg("cpu_usage"), ram=Avg("ram_usage"), lat=Avg("network_latency"), eng=Avg("energy_estimate")
         )
@@ -70,7 +72,7 @@ class AnalyticsViewSet(viewsets.ViewSet):
             {
                 "total_mecs": total,
                 "online_mecs": online,
-                "offline_mecs": total - online - revoked,
+                "offline_mecs": 0,
                 "revoked_mecs": revoked,
                 "total_tasks": Task.objects.count(),
                 "status_counts": status_counts,
@@ -91,7 +93,7 @@ class AnalyticsViewSet(viewsets.ViewSet):
     def mec_metrics(self, request):
         self._refresh()
         result = []
-        for mec in MECAgent.objects.all():
+        for mec in connected_mec_queryset():
             beat = mec.heartbeats.order_by("-timestamp").first()
             result.append(
                 {
@@ -154,7 +156,8 @@ class AnalyticsViewSet(viewsets.ViewSet):
         self._refresh()
         hours = 6
         cutoff = timezone.now() - timedelta(hours=hours)
-        beats = Heartbeat.objects.filter(timestamp__gte=cutoff).order_by("timestamp")
+        connected_ids = connected_mec_queryset().values_list("id", flat=True)
+        beats = Heartbeat.objects.filter(timestamp__gte=cutoff, mec_id__in=connected_ids).order_by("timestamp")
         series = []
         for b in beats:
             series.append(

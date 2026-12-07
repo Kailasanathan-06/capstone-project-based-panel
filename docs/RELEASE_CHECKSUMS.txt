@@ -1,4 +1,9 @@
-SecureDT Edge Agent v1.0.0 — release checksums (generated 2026-12-07)
+SecureDT Edge Agent v1.1.0 — release checksums (generated 2026-12-07)
 Unsigned development build — Authenticode: NotSigned (see CODE_SIGNING.md)
 
-276D4229371E3591E7A2B8F71679B0E5B4E0EF014FD7B2536EA61AB01499A12B  SecureDT_Edge_Agent.exe (dist\ and release\, identical, 33058149 bytes)
+26F7EDB59C7AECF85838268517D9415750E1C769EA09AE483FA76FFC1D264B81  SecureDT_Edge_Agent.exe (dist\ and release\, identical, 33063162 bytes)
+
+v1.1.0 change: after connecting to the MEC server the CMD window closes
+automatically and the agent keeps running detached in the background
+(log: %LOCALAPPDATA%\SecureDT\EdgeAgent\agent.log; stop with `stop`,
+check with `status`, `--foreground` opts out).

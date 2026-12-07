@@ -83,7 +83,9 @@ export function positionForTarget(id, data) {
   var resources = (data && data.resources) || [];
   var index = resources.findIndex(function (resource) { return resource.resource_id === id; });
   if (index !== -1) return mecDevicePosition(index, resources.length);
-  var mecDevices = (data && data.mec_devices) || [];
+  var mecDevices = (((data && data.mec_devices) || []).filter(function (device) {
+    return device.connection_state === 'CONNECTED';
+  }));
   index = mecDevices.findIndex(function (device) { return device.device_id === id; });
   if (index !== -1) return mecDevicePosition(index, mecDevices.length);
   var clients = (data && data.client_devices) || [];

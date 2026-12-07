@@ -19,9 +19,7 @@
           <select id="attack-target" name="target" class="form-select">
             <option value="">Select target...</option>
             <option value="LOCAL">LOCAL (Edge Device)</option>
-            <option value="MEC-1">MEC-1</option>
-            <option value="MEC-2">MEC-2</option>
-            <option value="MEC-3">MEC-3</option>
+            <!-- Connected MEC servers only (EXE + pairing code) are added here by script. -->
             <option value="CLOUD">CLOUD</option>
           </select>
         </div>
@@ -103,6 +101,23 @@
 document.addEventListener('DOMContentLoaded', () => {
   document.body.dataset.page = 'attack_simulation';
   $('#attack-severity')?.addEventListener('input', e => $('#severity-value').textContent = e.target.value);
+
+  // Populate MEC targets from connected MEC servers only.
+  (async () => {
+    try {
+      const resources = await SecureDT.api('/digital-twin/resources/');
+      const select = document.getElementById('attack-target');
+      const cloudOption = select.querySelector('option[value="CLOUD"]');
+      (resources || []).forEach(r => {
+        if (String(r.resource_type || '').toUpperCase() === 'MEC' && r.is_online) {
+          const opt = document.createElement('option');
+          opt.value = r.resource_id;
+          opt.textContent = r.resource_id + ' (Connected MEC)';
+          select.insertBefore(opt, cloudOption);
+        }
+      });
+    } catch (e) { console.warn('Could not load connected MEC targets:', e); }
+  })();
   
   $('#attack-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();

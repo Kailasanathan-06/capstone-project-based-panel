@@ -32,7 +32,7 @@
     <span class="tri-badge mec">MEC_STORAGE &bull; TRUSTED_EDGE</span>
     <div style="font-size:1.4rem; font-weight:800; color:#6d28d9;" id="count-mec-files">-- files</div>
     <div style="font-size:0.8rem; color:var(--fg-2); margin-top:2px;">
-      MEC-001 Edge Node (127.0.0.1:8001) &bull; <strong id="bytes-mec-files" style="color:var(--fg-0);">-- KB</strong>
+      Connected MEC Server &bull; <strong id="bytes-mec-files" style="color:var(--fg-0);">-- KB</strong>
     </div>
     <div style="font-size:0.75rem; color:var(--fg-1); margin-top:8px;">
       Acute Diagnostics &bull; High-res X-Ray / CT imaging &amp; pathology
@@ -85,7 +85,7 @@
           <select id="dataset-policy" name="privacy_policy" class="fs">
             <option value="AUTO_AI" selected>✨ Automatic AI Classifier (Inspect contents &amp; route to Local, MEC, or Cloud)</option>
             <option value="LOCAL_ONLY">Strict LOCAL_ONLY (Force On-Prem Local Storage)</option>
-            <option value="TRUSTED_EDGE">Strict TRUSTED_EDGE (Force MEC-001 Edge Server)</option>
+            <option value="TRUSTED_EDGE">Strict TRUSTED_EDGE (Force Connected MEC Server)</option>
             <option value="CLOUD_ALLOWED">Strict CLOUD_ALLOWED (Force Cloud Storage Tier)</option>
           </select>
         </div>
@@ -179,7 +179,7 @@
     <div class="filter-tab-bar">
       <button class="filter-btn active" data-filter="ALL" onclick="filterInventory('ALL', this)">All Tiers</button>
       <button class="filter-btn" data-filter="LOCAL_STORAGE" onclick="filterInventory('LOCAL_STORAGE', this)">Local Storage (Vault)</button>
-      <button class="filter-btn" data-filter="MEC_STORAGE" onclick="filterInventory('MEC_STORAGE', this)">MEC-001 Edge Node</button>
+      <button class="filter-btn" data-filter="MEC_STORAGE" onclick="filterInventory('MEC_STORAGE', this)">Connected MEC Server</button>
       <button class="filter-btn" data-filter="CLOUD_STORAGE" onclick="filterInventory('CLOUD_STORAGE', this)">Cloud Storage Tier</button>
     </div>
 

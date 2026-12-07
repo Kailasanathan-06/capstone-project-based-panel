@@ -20,9 +20,13 @@ def api_state(request):
     from engine.risk_engine import RiskEngine
     from engine.digital_twin import DigitalTwin
     
-    # Get basic stats
-    total_mecs = MECAgent.objects.count()
-    online_mecs = MECAgent.objects.filter(is_online=True).count()
+    # Get basic stats: only connected MEC servers (EXE + pairing code,
+    # approved, online, fresh heartbeat, not revoked).
+    from mec_manager.services import connected_mec_queryset, refresh_mec_status
+
+    refresh_mec_status()
+    online_mecs = connected_mec_queryset().count()
+    total_mecs = online_mecs
     
     # Threat level from digital twin
     dt = DigitalTwin()

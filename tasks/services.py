@@ -46,10 +46,10 @@ def eligible_mec_resources():
     from engine.digital_twin import DigitalTwin
     from mec_manager.models import MECAgent
 
+    from mec_manager.services import connected_mec_queryset
+
     online_ids = set(
-        MECAgent.objects.filter(is_online=True, is_revoked=False).values_list(
-            "device_id", flat=True
-        )
+        connected_mec_queryset().values_list("device_id", flat=True)
     )
     for task in Task.objects.filter(status__in=["ASSIGNED"], assigned_mec__isnull=False):
         if task.assigned_mec and not task.assigned_mec.is_eligible:

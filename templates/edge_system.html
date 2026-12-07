@@ -500,7 +500,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          Register &amp; Connect System
+          Register (Pending EXE Approval)
         </button>
       </div>
     </form>
@@ -546,7 +546,7 @@
     terminal.scrollTop = terminal.scrollHeight;
   }
 
-  async function runDiagnostic(deviceId = 'MEC-001') {
+  async function runDiagnostic(deviceId = '') {
     terminal.innerHTML = '';
     log(`[${new Date().toLocaleTimeString()}] Initiating Edge System Connection Diagnostic for ${deviceId}...`, '#38bdf8');
     summaryBadge.className = 'badge badge-cyan';

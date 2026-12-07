@@ -27,7 +27,11 @@ export function buildNetwork(data) {
   var edges = [];
   var server = data.server || {};
   var resources = data.resources || [];
-  var mecDevices = data.mec_devices || [];
+  // Show only connected MEC servers (EXE + pairing code, approved, online,
+  // fresh heartbeat). Pending/offline/stale/revoked MECs are never rendered.
+  var mecDevices = (data.mec_devices || []).filter(function (device) {
+    return device.connection_state === 'CONNECTED';
+  });
   var tiers = data.tiers || [];
   var clients = data.client_devices || [];
   var details = data.device_details || {};
@@ -53,7 +57,6 @@ export function buildNetwork(data) {
           ['Status', display(server.status, 'Unknown')]
         ]),
         section('Current Activity', [
-          ['Registered MECs', display(server.registered_mecs, 0)],
           ['Connected MECs', display(server.connected_mecs, 0)],
           ['Active tasks', display(server.active_tasks, 0)],
           ['Active transfers', display(server.active_transfers, 0)],
@@ -223,7 +226,9 @@ export function buildNetwork(data) {
   });
 
   resources.filter(function (resource) {
-    return resource.resource_type === 'MEC' && !nodes.some(function (node) { return node.id === resource.resource_id; });
+    return String(resource.resource_type || '').toUpperCase() === 'MEC'
+      && resource.is_online
+      && !nodes.some(function (node) { return node.id === resource.resource_id; });
   }).forEach(function (resource, index) {
     nodes.push({
       id: resource.resource_id,

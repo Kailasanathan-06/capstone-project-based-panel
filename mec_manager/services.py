@@ -24,6 +24,38 @@ def get_heartbeat_timeout():
     return getattr(settings, "HEARTBEAT_TIMEOUT_SECONDS", 30)
 
 
+def is_connected_mec(agent, now=None, timeout_seconds=None):
+    """True only for a MEC paired via the EXE + pairing code, approved by the
+    server, online, not revoked, and with a fresh heartbeat. Everything else
+    (pending / offline / stale / revoked / fabricated) is not a connected MEC
+    server and must not appear as one in the Digital Twin or any page."""
+    if agent is None:
+        return False
+    if not (agent.is_approved and agent.is_online and not agent.is_revoked):
+        return False
+    if not agent.last_seen:
+        return False
+    timeout = timeout_seconds or get_heartbeat_timeout()
+    now = now or timezone.now()
+    return (now - agent.last_seen).total_seconds() <= timeout
+
+
+def connected_mec_queryset(timeout_seconds=None):
+    """Queryset of connected MEC servers only (see is_connected_mec)."""
+    timeout = timeout_seconds or get_heartbeat_timeout()
+    cutoff = timezone.now() - timedelta(seconds=timeout)
+    return (
+        MECAgent.objects.filter(
+            is_approved=True,
+            is_online=True,
+            is_revoked=False,
+            last_seen__isnull=False,
+            last_seen__gte=cutoff,
+        )
+        .order_by("device_id")
+    )
+
+
 def refresh_mec_status(timeout_seconds=None, commit=True):
     """
     Mark MECs OFFLINE when no heartbeat was received within the timeout.
@@ -196,51 +228,12 @@ def requeue_orphaned_tasks():
 
 
 def ensure_default_connected_mec():
-    """
-    Ensure at least one verified Connected MEC Edge System exists and has a fresh heartbeat
-    so the user immediately sees the active connected edge gateway.
-    """
-    now = timezone.now()
-    agent = MECAgent.objects.filter(is_revoked=False).first()
-    if not agent:
-        agent = MECAgent.objects.create(
-            device_id="MEC-001",
-            system_name="Hospital Ward Edge Gateway (MEC-001)",
-            auth_token=secrets.token_hex(32),
-            server_url="http://127.0.0.1:8000",
-            last_known_ip="127.0.0.1",
-            hostname="hospital-edge-gw-01",
-            operating_system="Linux Ubuntu 22.04 LTS (Edge RT)",
-            agent_version="1.0.0",
-            is_online=True,
-            is_approved=True,
-            approved_at=now,
-            last_heartbeat=now,
-            last_seen=now,
-        )
-    else:
-        agent.is_online = True
-        agent.is_approved = True
-        agent.approved_at = agent.approved_at or now
-        agent.last_seen = now
-        agent.last_heartbeat = now
-        agent.save(update_fields=["is_online", "is_approved", "approved_at", "last_seen", "last_heartbeat"])
+    """Return the first genuinely connected MEC, or None.
 
-    latest_beat = Heartbeat.objects.filter(mec=agent).order_by("-timestamp").first()
-    if not latest_beat or (now - latest_beat.timestamp).total_seconds() > 45:
-        Heartbeat.objects.create(
-            mec=agent,
-            timestamp=now,
-            cpu_usage=24.5,
-            ram_usage=38.2,
-            disk_usage=22.0,
-            available_storage=380.0,
-            network_latency=12.4,
-            energy_estimate=1.15,
-            current_task="",
-            status="ONLINE",
-            hostname=agent.hostname or "hospital-edge-gw-01",
-            os_info=agent.operating_system or "Linux Ubuntu 22.04 LTS",
-            task_count=0,
-        )
-    return agent
+    A connected MEC only exists when another system ran the Edge Agent EXE,
+    registered with a pairing code, was approved by the server and keeps
+    sending fresh heartbeats. Nothing is fabricated here any more: no fake
+    MEC-001, no forced approval, no invented heartbeat.
+    """
+    refresh_mec_status()
+    return connected_mec_queryset().first()

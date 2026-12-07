@@ -277,8 +277,13 @@ export function targetOptions(select, data) {
   var current = select.value;
   select.textContent = '';
   var ids = [];
-  (data.resources || []).forEach(function (resource) { ids.push(resource.resource_id); });
-  (data.mec_devices || []).forEach(function (device) { ids.push(device.device_id); });
+  (data.resources || []).forEach(function (resource) {
+    var type = String(resource.resource_type || '').toUpperCase();
+    if (type !== 'MEC' || resource.is_online) ids.push(resource.resource_id);
+  });
+  (data.mec_devices || []).forEach(function (device) {
+    if (device.connection_state === 'CONNECTED') ids.push(device.device_id);
+  });
   ids.push('CENTRAL');
   Array.from(new Set(ids)).forEach(function (id) {
     var option = document.createElement('option');

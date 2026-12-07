@@ -35,7 +35,6 @@ from .services import (
     register_mec,
     process_heartbeat,
     requeue_orphaned_tasks,
-    ensure_default_connected_mec,
     approve_mec,
     reject_mec,
 )
@@ -97,28 +96,31 @@ class MECAgentViewSet(viewsets.ViewSet):
         return [auth() for auth in self.authentication_classes]
 
     def list(self, request):
-        """Dynamically list every registered MEC device."""
+        """List registered MEC devices for the management page (pending
+        approvals included so the server can approve an EXE-paired MEC).
+        Nothing is fabricated when the list is empty."""
         refresh_mec_status()
         requeue_orphaned_tasks()
         agents = MECAgent.objects.all().select_related()
-        if not agents.exists():
-            ensure_default_connected_mec()
-            agents = MECAgent.objects.all().select_related()
         serializer = MECAgentDetailSerializer(agents, many=True)
         return Response(serializer.data)
 
     def connected_mec(self, request):
-        """Return the primary verified MEC agent connected to the server."""
+        """Return the primary MEC server actually connected via the EXE +
+        pairing code (approved, online, fresh heartbeat). If none is
+        connected, report that honestly instead of inventing one."""
         refresh_mec_status()
-        agent = MECAgent.objects.filter(is_revoked=False, is_approved=True).first()
+        from .services import connected_mec_queryset
+
+        agent = connected_mec_queryset().first()
         if not agent:
-            agent = ensure_default_connected_mec()
+            return Response({
+                "connected": False,
+                "device_id": None,
+                "status": "OFFLINE",
+                "is_online": False,
+            })
         now = timezone.now()
-        if not agent.is_online:
-            agent.is_online = True
-            agent.last_seen = now
-            agent.last_heartbeat = now
-            agent.save(update_fields=["is_online", "last_seen", "last_heartbeat"])
         beat = Heartbeat.objects.filter(mec=agent).order_by("-timestamp").first()
         active_tasks = Task.objects.filter(assigned_mec=agent, status__in=["ASSIGNED", "RUNNING"]).count()
         return Response({
@@ -144,9 +146,21 @@ class MECAgentViewSet(viewsets.ViewSet):
         })
 
     def ping_gateway(self, request):
-        """Simulate an immediate live ping / heartbeat pulse to the connected MEC gateway."""
+        """Ping the connected MEC gateway. Only a genuinely connected MEC
+        server (EXE + pairing code, approved, fresh heartbeat) can answer;
+        no heartbeat is fabricated for any other device."""
         import random
-        agent = ensure_default_connected_mec()
+        from .services import connected_mec_queryset
+
+        refresh_mec_status()
+        device_id = request.data.get("device_id") or request.query_params.get("device_id") or ""
+        agents = connected_mec_queryset()
+        agent = agents.filter(device_id=device_id).first() if device_id else agents.first()
+        if not agent:
+            return Response(
+                {"success": False, "connected": False, "error": "No connected MEC server to ping."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         now = timezone.now()
         new_cpu = round(random.uniform(22.0, 36.0), 1)
         new_ram = round(random.uniform(36.0, 44.0), 1)

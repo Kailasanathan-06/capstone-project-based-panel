@@ -15,6 +15,7 @@ import mimetypes
 import os
 import re
 import shutil
+import time
 import uuid
 import zipfile
 from collections import defaultdict
@@ -402,8 +403,25 @@ def recalculate_destination_usage(destination: StorageDestination) -> int:
                     total += entry.stat().st_size
                 except OSError:
                     continue
-    destination.used_bytes = total
-    destination.save(update_fields=["used_bytes"])
+    if destination.used_bytes != total:
+        # Save only on change, with retry if SQLite is momentarily locked
+        # by a concurrent writer (server/agent/script).
+        from django.db import OperationalError, connections
+
+        delay = 0.5
+        for attempt in range(1, 11):
+            try:
+                destination.used_bytes = total
+                destination.save(update_fields=["used_bytes"])
+                break
+            except OperationalError as exc:
+                if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                    raise
+                connections.close_all()
+                if attempt >= 10:
+                    raise
+                time.sleep(delay)
+                delay = min(delay * 1.5, 5.0)
     return total
 
 

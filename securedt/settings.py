@@ -129,6 +129,9 @@ else:
     @receiver(connection_created)
     def _set_sqlite_pragma(sender, connection, **kwargs):
         with connection.cursor() as cursor:
+            # Wait up to 30s for a concurrent writer instead of failing
+            # immediately with "database is locked".
+            cursor.execute("PRAGMA busy_timeout=30000")
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.execute("PRAGMA cache_size=-64000")  # 64MB cache

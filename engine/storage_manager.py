@@ -17,8 +17,10 @@ Enforces:
 import os
 import csv
 import json
+import random
 import shutil
 import hashlib
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional, List
@@ -181,6 +183,60 @@ def calculate_file_sha256(file_path: Path) -> str:
 # ---------------------------------------------------------------------------
 # Storage Tier Initializer
 # ---------------------------------------------------------------------------
+def _is_locked_error(exc: Exception) -> bool:
+    message = str(exc).lower()
+    return "locked" in message or "busy" in message
+
+
+def _save_storage_destination(dest_id: str, defaults: Dict[str, Any]):
+    """Create/update one StorageDestination row.
+
+    Writes only when a value actually changed (steady-state calls are pure
+    reads, so page loads no longer take SQLite write locks), and retries
+    with backoff when the database is locked by a concurrent writer (e.g.
+    a running server, the MEC agent heartbeat loop, or another script)
+    instead of failing with `OperationalError: database is locked`.
+    """
+    from django.db import OperationalError, connections, transaction
+
+    from datasets.models import StorageDestination
+
+    delay = 0.5
+    last_obj = None
+    only_used_bytes_pending = False
+    for attempt in range(1, 61):
+        try:
+            with transaction.atomic():
+                obj = StorageDestination.objects.filter(destination_id=dest_id).first()
+                if obj is None:
+                    only_used_bytes_pending = False
+                    return StorageDestination.objects.create(destination_id=dest_id, **defaults)
+                last_obj = obj
+                changed = {k: v for k, v in defaults.items() if getattr(obj, k) != v}
+                only_used_bytes_pending = set(changed) <= {"used_bytes"}
+                if changed:
+                    for field, value in changed.items():
+                        setattr(obj, field, value)
+                    obj.save(update_fields=list(changed))
+                return obj
+        except OperationalError as exc:
+            if not _is_locked_error(exc):
+                raise
+            connections.close_all()
+            # used_bytes is a display statistic, not tier configuration: if
+            # only it is pending and the DB stays locked, keep the stored
+            # value and succeed instead of failing startup/page loads. The
+            # next call refreshes it. Core field changes (and first-time
+            # creation) keep retrying for much longer.
+            budget = 8 if only_used_bytes_pending else 60
+            if attempt >= budget:
+                if only_used_bytes_pending and last_obj is not None:
+                    return last_obj
+                raise
+            time.sleep(min(delay, 5.0) + random.uniform(0, 0.3))
+            delay = min(delay * 1.5, 5.0)
+
+
 def ensure_storage_destinations_initialized() -> Dict[str, Any]:
     """
     Initializes all 3 physical storage directories outside webroot and registers
@@ -209,9 +265,9 @@ def ensure_storage_destinations_initialized() -> Dict[str, Any]:
                 except OSError:
                     pass
 
-        obj, _ = StorageDestination.objects.update_or_create(
-            destination_id=dest_id,
-            defaults={
+        obj = _save_storage_destination(
+            dest_id,
+            {
                 "name": spec["name"],
                 "destination_type": spec["destination_type"],
                 "base_path": str(abs_path),

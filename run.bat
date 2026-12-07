@@ -105,20 +105,38 @@ if errorlevel 1 (
 )
 
 echo [3/5] Applying database migrations...
+set "MIGRATE_TRY=0"
+:MIGRATE_RETRY
+set /a MIGRATE_TRY+=1
 "%PYEXE%" manage.py migrate --noinput
-if errorlevel 1 (
-    echo [ERROR] Database migration failed.
-    pause
-    exit /b 1
-)
+if not errorlevel 1 goto MIGRATE_READY
+if %MIGRATE_TRY% GEQ 3 goto MIGRATE_FAIL
+echo       [WARN] Migration hit a locked database - retry %MIGRATE_TRY%/3 in 3s...
+timeout /t 3 /nobreak >nul
+goto MIGRATE_RETRY
+:MIGRATE_FAIL
+echo [ERROR] Database migration failed. If the server or another script is
+echo         using this database, stop it and re-run run.bat.
+pause
+exit /b 1
+:MIGRATE_READY
 
 echo [4/5] Initializing local, MEC, and cloud storage tiers...
+set "TIER_TRY=0"
+:TIER_RETRY
+set /a TIER_TRY+=1
 "%PYEXE%" manage.py shell -c "from engine.storage_manager import ensure_storage_destinations_initialized; ensure_storage_destinations_initialized(); print('Storage tiers ready')"
-if errorlevel 1 (
-    echo [ERROR] Storage tier initialization failed.
-    pause
-    exit /b 1
-)
+if not errorlevel 1 goto TIER_READY
+if %TIER_TRY% GEQ 3 goto TIER_FAIL
+echo       [WARN] Storage tier init hit a locked database - retry %TIER_TRY%/3 in 3s...
+timeout /t 3 /nobreak >nul
+goto TIER_RETRY
+:TIER_FAIL
+echo [ERROR] Storage tier initialization failed. If the server or another
+echo         script is using this database, stop it and re-run run.bat.
+pause
+exit /b 1
+:TIER_READY
 
 if /i "%SECUREDT_COLLECTSTATIC%"=="1" (
     echo       Collecting static files...

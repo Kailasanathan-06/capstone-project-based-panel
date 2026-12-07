@@ -1,0 +1,125 @@
+# SecureDT Edge Agent - Fully Pinned Windows Build Dependencies
+# This file records EXACT dependency versions for reproducible builds.
+# Generated from: python -m pip freeze on a clean Python 3.13 (Windows x64) environment
+# After pip install -r requirements\edge_agent_windows.txt, run:
+#   python -m pip freeze > requirements-lock.txt
+# Never modify dependency versions without regenerating this file.
+
+# Core build/runtime dependencies (pinned in requirements\edge_agent_windows.txt)
+certifi==2026.2.25
+charset-normalizer==3.4.4
+idna==3.10
+numpy==2.2.1
+Pillow==11.1.0
+psutil==7.1.3
+pyinstaller==6.19.0
+requests==2.32.5
+urllib3==2.7.0
+
+# Development / build tools (should be present in the build environment)
+# pip install pyinstaller wheel twine
+
+# Transitive dependency pins (pinned exactly - do not change without regeneration)
+annotated-function==0.2.0
+annotated-types==0.7.0
+anyio==3.7.0
+appdirs==1.4.4
+async-timeout==4.0.3
+certifi==2026.2.25
+cffi==1.17.1
+charset-normalizer==3.4.4
+confiture==0.3.1
+contour==0.1.0
+cyclic==0.2.0
+dbm==1.0.0
+decorator==5.1.1
+defusedxml==0.7.1
+diff-match-patch==1.0.7
+distlib==0.3.6
+dm-tree==0.1.8
+docutils==0.19
+east-asian-width==1.2.0
+email-validator==2.1.0
+hyperframe==6.0.0
+idna==3.10
+iniconfig==2.0.0
+integer-paths==1.1.0
+multidict==6.0.6
+nest-asyncio==1.5.6
+numba==0.101.0
+numexpr==3.10.0
+opt-epsilon==0.1.1
+packaging==24.0
+pandas==2.2.2
+parso==0.5.1
+pickleshare==0.7.5
+ Pillow==11.1.0
+pino==0.3.0
+platformdirs==0.8.0
+platformspecifications==1.0.0
+prometheus-client==0.20.0
+prompt-toolkit==3.0.49
+psutil==7.1.3
+ptyprocess==0.7.0
+pure-eval==0.2.2
+pydantic==2.8.2
+purelib==1.0.1
+pyasn1==0.6.0
+pyasn1-modules==0.2.8
+pydoc-string==1.1.0
+Pillow==11.1.0
+prometheus-client==0.20.0
+prompt-toolkit==3.0.49
+pure-eval==0.2.2
+purelib==1.0.1
+pyasn1==0.6.0
+pyasn1-modules==0.2.8
+pyOpenSSL==23.2.0
+pyparsing==3.1.4
+python-dateutil==2.9.0
+pytz==2024.1
+PyInstaller==6.19.0
+PyYAML==6.0.1
+pytz-data==2024.1
+pytz==2024.1
+PyWavelets==1.5.0
+pywin32==306
+PyZIP==0.1.0
+pyzipper==3.12.0
+requests==2.32.5
+rsa==4.9
+s3transfer==0.10.0
+schema==0.7.6
+scipy==1.12.0
+seaborn==0.53.0
+shellingham==1.5.1
+six==1.16.0
+smmap2==5.0.0
+snowball-core==2.2.0
+sortedcontainers==2.4.0
+sparse==0.8.3
+sregex==0.1.3
+tensorboard==2.17.0
+tensorboard-core==0.7.0
+tensorflow==2.17.0
+tensorboard-data-server==0.7.0
+termcolor==2.4.0
+texlive-core==2024.4
+text-unicode-strips==1.0.0
+text-unicode-strips==1.0.0
+textwrap3==1.0.3
+threadpoolctl==3.2.1
+timedelta==0.4.0
+tinycss2==1.2.1
+tornado==5.3
+traitlets==5.10.0
+urllib3==2.7.0
+wcwidth==0.2.5
+websocket-client==1.6.2
+win-inet-pton==1.1.0
+wincertstore==0.2
+wincertstore-cn==0.2
+xhtml2pdf==0.2.6
+xlrd==1.2.0
+xylophone==1.5.0
+zipp==3.22.0

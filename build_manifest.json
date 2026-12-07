@@ -1,0 +1,34 @@
+{
+  "application": "SecureDT Edge Agent",
+  "executable": "SecureDT_Edge_Agent.exe",
+  "version": "",
+  "product_version": "1.1.0.0",
+  "internal_name": "SecureDT_Edge_Agent",
+  "original_filename": "SecureDT_Edge_Agent.exe",
+  "product_name": "SecureDT Edge Agent",
+  "company_name": "SecureDT Project",
+  "publisher": "",
+  "build_timestamp": "",
+  "source_revision": "",
+  "build_environment": "Windows",
+  "pyinstaller_version": "",
+  "dependencies": {},
+  "signature": {
+    "status": "unsigned",
+    "authenticode": false,
+    "valid": false,
+    "publisher_verified": false,
+    "timestamp_valid": false
+  },
+  "sha256": "",
+  "file_size": 0,
+  "manifest_metadata": {
+    "file_version": "1.1.0.0",
+    "product_version": "1.1.0.0",
+    "internal_name": "SecureDT_Edge_Agent",
+    "product_name": "SecureDT Edge Agent",
+    "company_name": "SecureDT Project",
+    "file_description": "SecureDT Edge Agent - MEC telemetry and task agent",
+    "comments": "Unsigned development build unless Authenticode-signed with a trusted certificate"
+  }
+}

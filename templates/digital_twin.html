@@ -6,7 +6,7 @@
 {% block page_crumb %}Digital Twin Workspace{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261207-hover-v1">
+<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261207-tier-v2">
 {% endblock %}
 
 {% block content %}
@@ -16,7 +16,9 @@
   data-upload-url="{% url 'api_upload_dataset' %}"
   data-demo-url="{% url 'api_upload_demo_zip' %}"
   data-datasets-url="{% url 'api_dataset_workflow_datasets' %}"
-  data-storage-url="{% url 'storage_explorer' %}"
+  data-allocation-url="{% url 'digital_twin_allocation' %}"
+  data-managed-base="/api/datasets/managed/"
+  data-file-base="/api/storage/files/"
   data-inspect-url="{% url 'api_dataset_workflow_inspect' %}"
   data-confirm-url="{% url 'api_dataset_allocation_confirm' %}"
   data-mitigate-url="{% url 'digital_twin_mitigate' %}"
@@ -71,7 +73,6 @@
 
       <div class="dtw-viewport-head">
         <span id="dtw-view-mode">CONNECTING</span>
-        <span id="dtw-node-count">0 NODES</span>
         <span id="dtw-motion-note">MOTION ENABLED</span>
       </div>
 
@@ -114,7 +115,6 @@
             <button type="button" id="dtw-tree-collapse">Collapse all</button>
           </div>
           <div class="dtw-tree" id="dtw-tree">No dataset loaded.</div>
-          <div class="dtw-stats" id="dtw-stats">No dataset statistics available.</div>
           <div class="dtw-selection" id="dtw-selection">No node selected.</div>
         </section>
 
@@ -135,6 +135,7 @@
         <section data-panel="transfer" hidden>
           <p>Transfer states come from persisted replica records. Live percentage, speed, and ETA are not available.</p>
           <div class="dtw-callout" id="dtw-transfer-status">Transfer records are loading.</div>
+          <div class="dtw-tier-summary" aria-live="polite">Actual files per storage tier appear here after processing.</div>
           <button type="button" id="dtw-run-transfer" class="dtw-btn dtw-btn-primary">Replay Recorded Transfers</button>
         </section>
 
@@ -165,6 +166,7 @@
 
         <section data-panel="results" hidden>
           <p id="dtw-final-report">Complete the workflow to generate a final status report.</p>
+          <div class="dtw-tier-summary" aria-live="polite">Three-tier allocation appears here after a dataset is processed.</div>
           <div class="dtw-capability-grid" id="dtw-capabilities">Capability snapshot loading.</div>
         </section>
 
@@ -311,5 +313,5 @@
 
 {% block extra_js %}
 <script src="{% static 'vendor/three.min.js' %}"></script>
-<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261207-hover-v1"></script>
+<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261207-tier-v2"></script>
 {% endblock %}

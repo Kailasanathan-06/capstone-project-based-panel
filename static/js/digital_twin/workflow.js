@@ -6,6 +6,7 @@ import { buildAllocationGraph } from './allocation.js';
 import { buildSchedulingGraph, buildDatasetSchedulingGraph, buildComparisonGraph, renderGaStatus, renderGaHistory } from './ga_visualization.js';
 import { buildSecurityGraph, renderSecurityControls, renderCapabilities, scenarioOptions, targetOptions, attackUrl } from './security.js';
 import { buildAttackGraph, renderAttackStatus, renderDefenseStatus } from './attacker.js';
+import { buildTierGraph, renderTierSummary } from './tier_allocation.js';
 import { setStage, showDetails, hideDetails, updateViewportHead, buildTransferGraph, renderTransferStatus, renderUploadState, setUploadProgress, setUploadStatus, openUpload, renderFinalReport, setStatusStrip, renderDatasetSelector, renderDatasetInfo, renderEventLog, updatePlayback } from './ui_panels.js';
 
 export const STAGES = [
@@ -92,6 +93,7 @@ export class WorkflowController {
       attack: null,
       defense: null,
       graph: null,
+      allocation: null,
       stage: 'upload',
       file: null,
       demo: false,
@@ -437,6 +439,8 @@ export class WorkflowController {
     this.state.demoElapsed = 0;
     this.state.collapsed.clear();
     this.state.graph = null;
+    this.state.allocation = null;
+    renderTierSummary(null);
     this.scene.clearPackets();
     this.scene.select(null);
     var attackStatus = document.getElementById('dtw-attack-status');
@@ -506,9 +510,61 @@ export class WorkflowController {
     this.logEvent('Inspected report ' + display(data.report_id, reportId));
     var startButton = document.getElementById('dtw-start-demo');
     if (startButton) startButton.disabled = false;
+    await this.loadAllocation();
     if (nextStage) this.setStage(nextStage);
     else this.renderView(this.state.stage);
     return data;
+  }
+
+  async loadAllocation() {
+    var url = this.root && this.root.dataset ? this.root.dataset.allocationUrl : '';
+    if (!url || !this.state.uploadId) { this.state.allocation = null; renderTierSummary(null); return null; }
+    var query = 'upload_id=' + encodeURIComponent(this.state.uploadId);
+    if (this.state.reportId && this.state.reportId !== this.state.uploadId) {
+      query += '&report_id=' + encodeURIComponent(this.state.reportId);
+    }
+    try {
+      var data = await getJSON(url + '?' + query);
+      this.state.allocation = data;
+      renderTierSummary(data);
+      return data;
+    } catch (error) {
+      this.state.allocation = null;
+      renderTierSummary(null);
+      return null;
+    }
+  }
+
+  animateTierTransfers() {
+    var allocation = this.state.allocation;
+    if (!allocation || !allocation.transfers) return;
+    this.scene.clearPackets();
+    var self = this;
+    allocation.transfers.slice(0, 8).forEach(function (transfer) {
+      if (!transfer.is_recorded && transfer.state !== 'COMPLETED') return;
+      var dest = transfer.destination;
+      if (!dest || dest === 'UNASSIGNED') return;
+      var color = transfer.state === 'COMPLETED' || transfer.state === 'STORED' ? 0x34d399
+        : transfer.state === 'BLOCKED' || transfer.state === 'FAILED' ? 0xfb7185 : 0xf59e0b;
+      self.scene.addPacket('CENTRAL', dest, {
+        state: display(transfer.state, 'WAITING'),
+        color: color,
+        label: display(transfer.label, transfer.transfer_id),
+        detail: {
+          transfer_id: transfer.transfer_id,
+          label: transfer.label,
+          file_name: transfer.file_name,
+          source: transfer.source,
+          destination: dest,
+          state: transfer.state,
+          privacy_policy: transfer.privacy_policy,
+          partition_id: transfer.partition_id,
+          dataset_id: transfer.dataset_id,
+          started_at: transfer.started_at,
+          completed_at: transfer.completed_at
+        }
+      });
+    });
   }
 
   rerenderTree() {
@@ -1008,23 +1064,139 @@ export class WorkflowController {
   }
 
   openStorageBrowserForNode(node) {
-    var tier = {
+    var tierId = {
       LOCAL: 'LOCAL_STORAGE',
       LOCAL_STORAGE: 'LOCAL_STORAGE',
       MEC_STORAGE: 'MEC_STORAGE',
       CLOUD: 'CLOUD_STORAGE',
       CLOUD_STORAGE: 'CLOUD_STORAGE'
     }[node.id];
-    if (!tier || !this.root.dataset.storageUrl) return;
-    var datasetId = '';
-    var selected = this.state.selectedDataset || {};
-    if (selected.execution_mode === 'EXECUTION' && selected.analysis_status === 'MANAGED_STORAGE') {
-      datasetId = selected.upload_id || '';
+    if (!tierId) tierId = node.id;
+    var allocation = this.state.allocation;
+    var tier = allocation && allocation.tiers ? allocation.tiers[tierId] : null;
+    var dataset = allocation && allocation.dataset;
+    var files = tier && tier.files ? tier.files : [];
+    var tierNode = this.scene.nodes.get(tierId);
+    var tierLabel = (tierNode && tierNode.data && tierNode.data.label) || display(tier && tier.name, tierId);
+    var rows = [
+      ['System name', display(tier && tier.name, tierLabel)],
+      ['Storage type', display(tier && tier.storage_type, tierId)],
+      ['Resource ID', tierId],
+      ['Provider / backend', display(tier && tier.provider, 'Unknown')],
+      ['Connection', display(tier && tier.connection_status, 'Unknown')],
+      ['Hostname', display(tier && tier.hostname, 'Unknown')],
+      ['Capacity', tier && tier.capacity_bytes ? formatBytes(tier.capacity_bytes) : 'Unknown'],
+      ['Used', tier && tier.used_bytes !== null && tier && tier.used_bytes !== undefined ? formatBytes(tier.used_bytes) : 'Unknown'],
+      ['Available', tier && tier.free_bytes !== null && tier && tier.free_bytes !== undefined ? formatBytes(tier.free_bytes) : 'Unknown'],
+      ['Max privacy tier', display(tier && tier.privacy_tier_allowed, 'Unknown')],
+      ['Selected dataset', display(dataset && dataset.dataset_name, 'None selected')],
+      ['Dataset ID', display(dataset && dataset.dataset_id, 'Unknown')],
+      ['Partitions', tier && tier.partitions && tier.partitions.length ? tier.partitions.join(', ') : 'Unknown'],
+      ['File types', tier && tier.formats && tier.formats.length ? tier.formats.join(', ') : 'Unknown']
+    ];
+    if (!tier) {
+      rows.push(['Allocation data', 'Load a processed dataset to list its stored files here.']);
     }
-    var url = this.root.dataset.storageUrl + '?tier=' + encodeURIComponent(tier);
-    if (datasetId) url += '&dataset=' + encodeURIComponent(datasetId);
-    window.open(url, '_blank', 'noopener');
-    this.logEvent('Opened ' + tier + ' storage browser');
+    showDetails({
+      id: tierId,
+      label: tierLabel,
+      meta: {
+        kicker: 'STORAGE DETAILS',
+        sections: [{ title: 'Resource Information', rows: rows }]
+      }
+    });
+    this.appendTierFileBrowser(tierId, tier, files, dataset);
+    setStatusStrip('selected', tierLabel);
+    this.logEvent('Opened in-page storage panel for ' + tierId);
+  }
+
+  appendTierFileBrowser(tierId, tier, files, dataset) {
+    var body = document.getElementById('dtw-details-body');
+    if (!body) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'dtw-tier-browser';
+    var heading = document.createElement('h3');
+    heading.textContent = 'Stored Files (selected dataset)';
+    wrap.appendChild(heading);
+    var self = this;
+    var fileBase = (this.root.dataset && this.root.dataset.fileBase) || '/api/storage/files/';
+    var managedBase = (this.root.dataset && this.root.dataset.managedBase) || '/api/datasets/managed/';
+
+    if (dataset && dataset.is_managed && dataset.dataset_id) {
+      var zipLink = document.createElement('a');
+      zipLink.className = 'dtw-tier-download';
+      zipLink.href = managedBase + encodeURIComponent(dataset.dataset_id) + '/original/';
+      zipLink.textContent = 'Download original dataset ZIP';
+      wrap.appendChild(zipLink);
+    }
+
+    if (!files.length) {
+      var empty = document.createElement('p');
+      empty.className = 'dtw-tier-empty';
+      empty.textContent = 'NO DATA ALLOCATED — no files from the selected dataset are recorded in this tier.';
+      wrap.appendChild(empty);
+      body.appendChild(wrap);
+      return;
+    }
+
+    var groups = {};
+    files.forEach(function (file) {
+      var key = (file.folder_path || 'ROOT') + ' · ' + display(file.partition_id, 'Unknown');
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(file);
+    });
+    Object.keys(groups).forEach(function (key) {
+      var details = document.createElement('details');
+      details.className = 'dtw-tier-folder';
+      details.open = true;
+      var summary = document.createElement('summary');
+      summary.textContent = key;
+      details.appendChild(summary);
+      groups[key].forEach(function (file) {
+        var row = document.createElement('div');
+        row.className = 'dtw-tier-file';
+        var meta = document.createElement('span');
+        meta.textContent = display(file.file_name, 'Unknown') + ' — ' + formatBytes(file.size_bytes) + ' · ' +
+          display(file.format, 'Unknown') + ' · ' + display(file.partition_id, 'Unknown') + ' · ' +
+          display(file.status, 'Unknown') + ' · integrity ' + display(file.integrity_status, 'Unknown') +
+          ' · key ' + display(file.storage_key, 'Unknown');
+        row.appendChild(meta);
+        if (file.file_id) {
+          var previewBtn = document.createElement('button');
+          previewBtn.type = 'button';
+          previewBtn.textContent = 'Preview';
+          previewBtn.addEventListener('click', function () { self.previewTierFile(fileBase, file, row); });
+          row.appendChild(previewBtn);
+          var download = document.createElement('a');
+          download.className = 'dtw-tier-download';
+          download.href = fileBase + encodeURIComponent(file.file_id) + '/download/';
+          download.textContent = 'Download';
+          row.appendChild(download);
+        }
+        details.appendChild(row);
+      });
+      wrap.appendChild(details);
+    });
+    body.appendChild(wrap);
+  }
+
+  async previewTierFile(fileBase, file, row) {
+    var existing = row.querySelector('.dtw-tier-preview');
+    if (existing) { existing.remove(); return; }
+    var box = document.createElement('pre');
+    box.className = 'dtw-tier-preview';
+    box.textContent = 'Loading preview…';
+    row.appendChild(box);
+    try {
+      var data = await getJSON(fileBase + encodeURIComponent(file.file_id) + '/preview/');
+      var content = data.content || '';
+      if (data.rows && data.rows.length) {
+        content = data.rows.map(function (r) { return (r || []).join(' | '); }).join('\n');
+      }
+      box.textContent = content ? content.slice(0, 4000) : 'No previewable text content for this file.';
+    } catch (error) {
+      box.textContent = 'Preview unavailable: ' + display(error && error.message, 'Unknown error');
+    }
   }
 
   findTreeNode(node, id) {
@@ -1055,7 +1227,8 @@ export class WorkflowController {
       setStatusStrip(stage, 'SELECT AN ANALYZED DATASET TO VIEW ' + String(STAGE_LABELS[stage] || stage).toUpperCase());
     } else if (stage === 'upload' && this.state.inspection) {
       view = buildDatasetGraph(this.state.inspection, this.state.collapsed);
-    } else if (stage === 'attacker' && this.state.attack) {
+    } else if ((stage === 'storage' || stage === 'results') && this.state.allocation) view = buildTierGraph(this.state.allocation);
+    else if (stage === 'attacker' && this.state.attack) {
       view = buildAttackGraph(this.state.scene, this.state.attack, this.attackScenario(), this.state.inspection, this.state.defense, this.state.selectedTarget);
     } else if (viewStage === 'analyze' && this.state.inspection) view = buildDatasetGraph(this.state.inspection, this.state.collapsed);
     else if (viewStage === 'allocate' && this.state.inspection) view = buildAllocationGraph(this.state.inspection);
@@ -1074,6 +1247,7 @@ export class WorkflowController {
     });
     this.scene.setLinksVisible(true);
     this.scene.setLabelsVisible(true);
+    if ((stage === 'storage' || stage === 'results') && this.state.allocation) this.animateTierTransfers();
     updateViewportHead(this.scene.mode, view.nodes.length, this.reducedMotion);
     if (view.nodes.length && !missing) this.scene.select(view.nodes[0].id);
     this.refreshPanels(stage);
@@ -1092,6 +1266,7 @@ export class WorkflowController {
       renderSecurityControls(document.getElementById('dtw-security-list'), this.state.scene, this.state.inspection);
       renderDefenseStatus(document.getElementById('dtw-defense-status'), this.state.defense, this.state.inspection);
     }
+    if (viewStage === 'transfer' || viewStage === 'results') renderTierSummary(this.state.allocation);
     if (viewStage === 'results') {
       renderFinalReport(document.getElementById('dtw-final-report'), this.state.scene, this.state.inspection, this.state.comparison);
       renderCapabilities(document.getElementById('dtw-capabilities'), this.state.scene, this.state.inspection, this.state.comparison);

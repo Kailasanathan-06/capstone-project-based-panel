@@ -1467,6 +1467,548 @@ class DigitalTwinViewSet(viewsets.ViewSet):
             },
         })
 
+    def allocation_details(self, request):
+        """Read-only, dataset-scoped three-tier allocation for the Digital Twin.
+
+        Files are grouped by the destination recorded in the backend
+        (``StoragePlacement`` for managed datasets, ``DatasetInventoryItem`` /
+        report inventory for uploads). No dataset parameter -> no dataset is
+        assumed and every tier reports an empty file list. Absolute paths,
+        checksums, tokens and IPs are never returned; only safe relative
+        storage keys are included.
+        """
+        import json
+        import platform
+        from pathlib import Path
+
+        from django.utils import timezone
+
+        from datasets.models import (
+            DatasetAnalysisReport,
+            DatasetInventoryItem,
+            DatasetUpload,
+            FileTransferRecord,
+            ManagedDataset,
+            StorageDestination,
+        )
+        from engine.storage_manager import ensure_storage_destinations_initialized
+        from mec_manager.models import MECAgent
+        from mec_manager.services import is_connected_mec, refresh_mec_status
+        from tasks.models import SchedulingDecision
+
+        def _safe_rel(value):
+            text = str(value or "").replace("\\", "/").strip()
+            parts = [p for p in text.split("/") if p not in ("", ".", "..")]
+            return "/".join(parts)
+
+        def _base(value):
+            return _safe_rel(value).rsplit("/", 1)[-1] or "Unknown"
+
+        def _iso(value):
+            return value.isoformat() if value else None
+
+        def _int(value):
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError):
+                return 0
+
+        refresh_mec_status()
+        try:
+            ensure_storage_destinations_initialized()
+        except Exception:
+            pass
+        generated_at = timezone.now()
+        timeout = 30
+        try:
+            from django.conf import settings as _dj_settings
+
+            timeout = getattr(_dj_settings, "HEARTBEAT_TIMEOUT_SECONDS", 30)
+        except Exception:
+            pass
+
+        upload_id = str(
+            request.query_params.get("upload_id")
+            or request.query_params.get("dataset_id")
+            or ""
+        ).strip()
+        report_id = str(request.query_params.get("report_id") or "").strip()
+        upload = None
+        report = None
+        managed = None
+        if report_id:
+            report = (
+                DatasetAnalysisReport.objects.filter(report_id=report_id)
+                .select_related("upload")
+                .first()
+            )
+            if report:
+                upload = report.upload
+        if upload is None and upload_id:
+            upload = DatasetUpload.objects.filter(upload_id=upload_id).first()
+            if upload and report is None:
+                report = DatasetAnalysisReport.objects.filter(upload=upload).first()
+        if upload is None and report is None and upload_id:
+            candidate = ManagedDataset.objects.filter(dataset_id=upload_id).first()
+            if candidate is not None and request.user.is_authenticated and (
+                request.user.is_staff or candidate.owner_id == request.user.id
+            ):
+                managed = candidate
+        if managed is None and report is None and report_id:
+            candidate = ManagedDataset.objects.filter(dataset_id=report_id).first()
+            if candidate is not None and request.user.is_authenticated and (
+                request.user.is_staff or candidate.owner_id == request.user.id
+            ):
+                managed = candidate
+
+        destinations = {d.destination_id: d for d in StorageDestination.objects.all()}
+        tier_meta = {
+            "LOCAL_STORAGE": ("LOCAL", "LOCAL"),
+            "MEC_STORAGE": ("MEC", "EDGE / MEC"),
+            "CLOUD_STORAGE": ("CLOUD", "CLOUD"),
+        }
+
+        files = []
+        transfers = []
+        scheduling_files = []
+        dataset_payload = None
+
+        if managed is not None:
+            dataset_payload = {
+                "dataset_id": managed.dataset_id,
+                "upload_id": managed.dataset_id,
+                "report_id": managed.dataset_id,
+                "dataset_name": managed.name,
+                "file_name": managed.original_zip_name or "Unknown",
+                "status": managed.status,
+                "analysis_status": "MANAGED_STORAGE",
+                "execution_mode": "EXECUTION",
+                "privacy_policy": managed.privacy_policy or "Unknown",
+                "total_files_recorded": managed.total_files or 0,
+                "total_bytes_recorded": managed.total_bytes or 0,
+                "original_zip_bytes": None,
+                "extracted_bytes": managed.total_bytes or 0,
+                "created_at": _iso(managed.created_at),
+                "updated_at": _iso(managed.updated_at),
+                "is_managed": True,
+            }
+            placements_by_file = {}
+            for placement in managed.placements.select_related(
+                "file", "destination", "partition"
+            ):
+                placements_by_file.setdefault(placement.file_id, []).append(placement)
+            transfer_by_file = {}
+            for record in FileTransferRecord.objects.filter(dataset=managed).order_by(
+                "-started_at"
+            ):
+                if record.file_id and record.file_id not in transfer_by_file:
+                    transfer_by_file[record.file_id] = record
+
+            folders = sorted(
+                {
+                    (_safe_rel(f.relative_path).split("/")[0] if "/" in _safe_rel(f.relative_path) else "ROOT")
+                    for f in managed.files.all()
+                }
+            )
+            folder_partition = {name: f"P-{i:02d}" for i, name in enumerate(folders, start=1)}
+
+            for managed_file in managed.files.select_related("partition").order_by("relative_path"):
+                rel = _safe_rel(managed_file.relative_path)
+                folder = rel.split("/")[0] if "/" in rel else "ROOT"
+                file_placements = placements_by_file.get(managed_file.pk, [])
+                stored = [p for p in file_placements if p.status == "STORED"]
+                chosen = stored[0] if stored else (file_placements[0] if file_placements else None)
+                if chosen is not None:
+                    dest = chosen.destination
+                    dest_id = dest.destination_id
+                    status = chosen.status
+                    integrity = chosen.validation_status or "PENDING"
+                    storage_key = _safe_rel(chosen.relative_key)
+                    placed_at = _iso(chosen.placed_at)
+                    partition_id = (
+                        chosen.partition.partition_id
+                        if chosen.partition_id
+                        else (
+                            managed_file.partition.partition_id
+                            if managed_file.partition_id
+                            else folder_partition.get(folder, "Unknown")
+                        )
+                    )
+                else:
+                    dest = None
+                    dest_id = "UNASSIGNED"
+                    status = "PROPOSED"
+                    integrity = "PENDING"
+                    storage_key = ""
+                    placed_at = None
+                    partition_id = (
+                        managed_file.partition.partition_id
+                        if managed_file.partition_id
+                        else folder_partition.get(folder, "Unknown")
+                    )
+                fmt = (
+                    managed_file.file_format
+                    or Path(rel).suffix.lstrip(".")
+                    or "UNKNOWN"
+                ).upper()
+                rec = transfer_by_file.get(managed_file.pk)
+                entry = {
+                    "file_id": managed_file.file_id,
+                    "file_name": managed_file.original_filename or _base(rel),
+                    "relative_path": rel,
+                    "folder_path": "/".join(rel.split("/")[:-1]) if "/" in rel else "",
+                    "format": fmt,
+                    "category": managed_file.detected_category or "UNCLASSIFIED",
+                    "size_bytes": _int(managed_file.size_bytes),
+                    "privacy_policy": managed_file.privacy_policy or "Unknown",
+                    "partition_id": partition_id,
+                    "destination_id": dest_id,
+                    "destination_type": dest.destination_type if dest else "UNASSIGNED",
+                    "destination_name": dest.name if dest else "Unknown",
+                    "tier_key": tier_meta.get(dest_id, ("UNASSIGNED", "UNASSIGNED"))[0] if dest else "UNASSIGNED",
+                    "storage_type": tier_meta.get(dest_id, ("", "UNASSIGNED"))[1] if dest else "UNASSIGNED",
+                    "status": status,
+                    "placement_status": status,
+                    "integrity_status": integrity,
+                    "storage_key": storage_key or "Unknown",
+                    "placed_at": placed_at,
+                    "transfer_id": rec.transfer_id if rec else None,
+                    "transfer_status": rec.status if rec else None,
+                }
+                files.append(entry)
+                allowed = {
+                    "LOCAL_ONLY": ["LOCAL_STORAGE"],
+                    "TRUSTED_EDGE": ["LOCAL_STORAGE", "MEC_STORAGE"],
+                    "CLOUD_ALLOWED": ["LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"],
+                }.get(managed_file.privacy_policy or "", ["LOCAL_STORAGE"])
+                scheduling_files.append(
+                    {
+                        "file_name": entry["file_name"],
+                        "privacy_policy": entry["privacy_policy"],
+                        "candidate_resources": allowed,
+                        "selected_destination": dest_id,
+                        "rejected_candidates": sorted(
+                            {"LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"} - set(allowed)
+                        ),
+                        "decision_source": "Managed three-tier storage placement record",
+                        "result": "COMPLETED" if status == "STORED" and integrity == "VERIFIED" else status,
+                    }
+                )
+                if rec is not None:
+                    transfers.append(
+                        {
+                            "transfer_id": rec.transfer_id,
+                            "label": entry["file_name"],
+                            "file_name": entry["file_name"],
+                            "source": rec.source_tier or "CENTRAL",
+                            "destination": rec.destination_tier or dest_id,
+                            "state": rec.status,
+                            "privacy_policy": entry["privacy_policy"],
+                            "partition_id": partition_id,
+                            "dataset_id": managed.dataset_id,
+                            "started_at": _iso(rec.started_at),
+                            "completed_at": _iso(rec.completed_at),
+                            "bytes_transferred": _int(rec.bytes_transferred),
+                            "is_recorded": True,
+                        }
+                    )
+        elif upload is not None:
+            inventory = []
+            if report is not None and report.inventory_json:
+                try:
+                    raw = json.loads(report.inventory_json)
+                    if isinstance(raw, list):
+                        inventory = raw
+                except (ValueError, TypeError):
+                    inventory = []
+            rows = []
+            if inventory:
+                for item in inventory:
+                    rows.append(
+                        {
+                            "file_name": _base(item.get("file_name") or item.get("relative_path")),
+                            "relative_path": _safe_rel(item.get("relative_path") or item.get("file_name")),
+                            "size": _int(item.get("size")),
+                            "format": (item.get("format") or "UNKNOWN").upper(),
+                            "category": item.get("category") or "UNCLASSIFIED",
+                            "privacy_policy": item.get("privacy_policy") or "UNKNOWN",
+                            "selected_destination": item.get("selected_destination") or "UNASSIGNED",
+                            "status": item.get("status") or "UNKNOWN",
+                            "local_eligible": item.get("local_eligible"),
+                            "mec_eligible": item.get("mec_eligible"),
+                            "cloud_eligible": item.get("cloud_eligible"),
+                            "decision_rationale": item.get("decision_rationale") or "",
+                        }
+                    )
+            else:
+                for item in DatasetInventoryItem.objects.filter(upload=upload).order_by("relative_path"):
+                    rows.append(
+                        {
+                            "file_name": _base(item.file_name),
+                            "relative_path": _safe_rel(item.relative_path),
+                            "size": _int(item.file_size),
+                            "format": (item.format or "UNKNOWN").upper(),
+                            "category": item.detected_category or "UNCLASSIFIED",
+                            "privacy_policy": item.privacy_policy or "UNKNOWN",
+                            "selected_destination": item.selected_destination or "UNASSIGNED",
+                            "status": item.status or "UNKNOWN",
+                            "local_eligible": item.local_eligible,
+                            "mec_eligible": item.mec_eligible,
+                            "cloud_eligible": item.cloud_eligible,
+                            "decision_rationale": item.decision_rationale or "",
+                        }
+                    )
+            dataset_payload = {
+                "dataset_id": upload.upload_id,
+                "upload_id": upload.upload_id,
+                "report_id": report.report_id if report else None,
+                "dataset_name": Path(upload.file_name).stem or upload.file_name,
+                "file_name": upload.file_name,
+                "status": upload.status,
+                "analysis_status": "COMPLETED" if report else upload.status,
+                "execution_mode": upload.execution_mode,
+                "privacy_policy": "Unknown",
+                "total_files_recorded": upload.total_files_count or len(rows),
+                "total_bytes_recorded": upload.total_uncompressed_bytes or 0,
+                "original_zip_bytes": _int(upload.file_size) or None,
+                "extracted_bytes": upload.total_uncompressed_bytes or sum(r["size"] for r in rows),
+                "created_at": _iso(upload.uploaded_at),
+                "updated_at": _iso(upload.uploaded_at),
+                "is_managed": False,
+            }
+            folders = sorted(
+                {
+                    (r["relative_path"].split("/")[0] if "/" in r["relative_path"] else "ROOT")
+                    for r in rows
+                }
+            )
+            folder_partition = {name: f"P-{i:02d}" for i, name in enumerate(folders, start=1)}
+            state_map = {
+                "STORED_AND_VERIFIED": "STORED",
+                "VERIFIED": "STORED",
+                "RECOMMENDED": "PROPOSED",
+                "SIMULATED": "PROPOSED",
+                "BLOCKED_BY_POLICY": "BLOCKED",
+                "FAILED": "FAILED",
+                "UNASSIGNED": "BLOCKED",
+            }
+            for index, row in enumerate(rows, start=1):
+                rel = row["relative_path"]
+                folder = rel.split("/")[0] if "/" in rel else "ROOT"
+                dest_id = row["selected_destination"]
+                dest = destinations.get(dest_id)
+                status = state_map.get(row["status"], row["status"])
+                entry = {
+                    "file_id": None,
+                    "file_name": row["file_name"],
+                    "relative_path": rel,
+                    "folder_path": "/".join(rel.split("/")[:-1]) if "/" in rel else "",
+                    "format": row["format"],
+                    "category": row["category"],
+                    "size_bytes": row["size"],
+                    "privacy_policy": row["privacy_policy"],
+                    "partition_id": folder_partition.get(folder, "Unknown"),
+                    "destination_id": dest_id,
+                    "destination_type": dest.destination_type if dest else "UNASSIGNED",
+                    "destination_name": dest.name if dest else "Unknown",
+                    "tier_key": tier_meta.get(dest_id, ("UNASSIGNED", "UNASSIGNED"))[0] if dest else "UNASSIGNED",
+                    "storage_type": tier_meta.get(dest_id, ("", "UNASSIGNED"))[1] if dest else "UNASSIGNED",
+                    "status": status,
+                    "placement_status": row["status"],
+                    "integrity_status": "VERIFIED" if status == "STORED" else "PENDING",
+                    "storage_key": "Unknown",
+                    "placed_at": _iso(report.created_at) if report and status == "STORED" else None,
+                    "transfer_id": f"{(report.report_id if report else upload.upload_id)}-FILE-{index:03d}",
+                    "transfer_status": state_map.get(row["status"], "PROPOSED"),
+                }
+                files.append(entry)
+                candidates = []
+                if row.get("local_eligible"):
+                    candidates.append("LOCAL_STORAGE")
+                if row.get("mec_eligible"):
+                    candidates.append("MEC_STORAGE")
+                if row.get("cloud_eligible"):
+                    candidates.append("CLOUD_STORAGE")
+                if not candidates:
+                    candidates = {
+                        "LOCAL_ONLY": ["LOCAL_STORAGE"],
+                        "TRUSTED_EDGE": ["LOCAL_STORAGE", "MEC_STORAGE"],
+                        "CLOUD_ALLOWED": ["LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"],
+                    }.get(row["privacy_policy"], [])
+                scheduling_files.append(
+                    {
+                        "file_name": entry["file_name"],
+                        "privacy_policy": row["privacy_policy"],
+                        "candidate_resources": candidates,
+                        "selected_destination": dest_id,
+                        "rejected_candidates": sorted(
+                            {"LOCAL_STORAGE", "MEC_STORAGE", "CLOUD_STORAGE"} - set(candidates)
+                        ),
+                        "decision_source": "Dataset inventory scheduling record",
+                        "decision_rationale": row.get("decision_rationale") or "",
+                        "result": entry["transfer_status"],
+                    }
+                )
+                transfers.append(
+                    {
+                        "transfer_id": entry["transfer_id"],
+                        "label": entry["file_name"],
+                        "file_name": entry["file_name"],
+                        "source": "CENTRAL",
+                        "destination": dest_id,
+                        "state": entry["transfer_status"],
+                        "privacy_policy": row["privacy_policy"],
+                        "partition_id": entry["partition_id"],
+                        "dataset_id": upload.upload_id,
+                        "started_at": None,
+                        "completed_at": entry["placed_at"],
+                        "bytes_transferred": row["size"] if status == "STORED" else 0,
+                        "is_recorded": upload.execution_mode == "EXECUTION",
+                    }
+                )
+
+        tiers = {}
+        for dest_id, (tier_key, storage_type) in tier_meta.items():
+            dest = destinations.get(dest_id)
+            tier_files = [f for f in files if f["destination_id"] == dest_id]
+            capacity = _int(dest.capacity_bytes) if dest else 0
+            used = _int(dest.used_bytes) if dest else 0
+            tiers[dest_id] = {
+                "destination_id": dest_id,
+                "tier_key": tier_key,
+                "storage_type": storage_type,
+                "name": dest.name if dest else "Unknown",
+                "system_name": dest.name if dest else "Unknown",
+                "resource_id": dest_id,
+                "destination_type": dest.destination_type if dest else tier_key,
+                "is_emulator": bool(dest.is_emulator) if dest else False,
+                "is_active": bool(dest.is_active) if dest else False,
+                "privacy_tier_allowed": dest.privacy_tier_allowed if dest else "Unknown",
+                "capacity_bytes": capacity or None,
+                "used_bytes": used if dest else None,
+                "free_bytes": max(0, capacity - used) if dest and capacity else None,
+                "utilization_percent": round(used * 100.0 / capacity, 1) if dest and capacity else None,
+                "hostname": platform.node() or None if tier_key == "LOCAL" else None,
+                "connection_type": "LOCAL_FILESYSTEM" if tier_key == "LOCAL" else "Unknown",
+                "connection_status": "ONLINE" if dest and dest.is_active else "Unknown",
+                "sync_status": "Unknown",
+                "provider": (
+                    dest.name
+                    if dest
+                    else "Unknown"
+                ),
+                "files": tier_files,
+                "assigned_file_count": len(tier_files),
+                "stored_file_count": sum(1 for f in tier_files if f["status"] == "STORED"),
+                "dataset_bytes": sum(f["size_bytes"] for f in tier_files),
+                "partitions": sorted({f["partition_id"] for f in tier_files if f["partition_id"]}),
+                "formats": sorted({f["format"] for f in tier_files if f["format"]}),
+                "empty": len(tier_files) == 0,
+            }
+        if tiers.get("CLOUD_STORAGE"):
+            tiers["CLOUD_STORAGE"]["provider"] = (
+                "LOCAL CLOUD EMULATOR" if tiers["CLOUD_STORAGE"]["is_emulator"] else tiers["CLOUD_STORAGE"]["name"]
+            )
+        if tiers.get("MEC_STORAGE") and tiers["MEC_STORAGE"]["is_emulator"]:
+            tiers["MEC_STORAGE"]["name"] = tiers["MEC_STORAGE"]["name"] + " — MEC EMULATOR" if "EMULATOR" not in tiers["MEC_STORAGE"]["name"].upper() else tiers["MEC_STORAGE"]["name"]
+
+        mec_devices = []
+        for agent in MECAgent.objects.order_by("device_id"):
+            beat = agent.heartbeats.order_by("-timestamp").first() if hasattr(agent, "heartbeats") else None
+            connected = False
+            try:
+                connected = bool(is_connected_mec(agent))
+            except Exception:
+                connected = False
+            freshness = None
+            if agent.last_seen:
+                freshness = round((generated_at - agent.last_seen).total_seconds(), 1)
+            stale = freshness is None or freshness > timeout
+            emulator = "emulat" in f"{agent.system_name} {agent.agent_version}".lower()
+            if agent.is_revoked:
+                conn = "OFFLINE"
+            elif connected:
+                conn = "ONLINE"
+            elif not agent.is_approved:
+                conn = "PENDING APPROVAL"
+            else:
+                conn = "OFFLINE"
+            mec_devices.append(
+                {
+                    "device_id": agent.device_id,
+                    "resource_id": agent.device_id,
+                    "name": agent.system_name or agent.device_id,
+                    "system_name": agent.system_name or "Unknown",
+                    "hostname": (beat.hostname if beat and beat.hostname else "") or agent.hostname or None,
+                    "operating_system": (beat.os_info if beat and beat.os_info else "") or agent.operating_system or None,
+                    "agent_version": agent.agent_version or None,
+                    "connection_state": conn,
+                    "is_online": bool(agent.is_online),
+                    "is_connected": connected,
+                    "is_approved": bool(agent.is_approved),
+                    "is_revoked": bool(agent.is_revoked),
+                    "is_stale": bool(stale and not connected),
+                    "is_emulator": emulator,
+                    "cpu_utilization": beat.cpu_usage if beat else None,
+                    "ram_utilization": beat.ram_usage if beat else None,
+                    "memory_utilization": beat.ram_usage if beat else None,
+                    "network_latency_ms": beat.network_latency if beat else None,
+                    "available_storage_gb": beat.available_storage if beat else None,
+                    "last_heartbeat": _iso(beat.timestamp) if beat else _iso(agent.last_heartbeat or agent.last_seen),
+                    "heartbeat_freshness_seconds": freshness,
+                }
+            )
+
+        decisions = []
+        try:
+            for decision in SchedulingDecision.objects.order_by("-timestamp")[:10]:
+                objective = {}
+                try:
+                    parsed = json.loads(decision.objective_scores or "{}")
+                    if isinstance(parsed, dict):
+                        objective = {
+                            k: round(float(v), 4)
+                            for k, v in parsed.items()
+                            if isinstance(v, (int, float)) and not isinstance(v, bool)
+                        }
+                except (ValueError, TypeError):
+                    objective = {}
+                decisions.append(
+                    {
+                        "task_id": decision.task.task_id,
+                        "algorithm": decision.algorithm,
+                        "selected_resource": decision.selected_resource,
+                        "selected_tier": decision.selected_tier,
+                        "objective_scores": objective,
+                        "recorded_at": _iso(decision.timestamp),
+                    }
+                )
+        except Exception:
+            decisions = []
+
+        unassigned = [f for f in files if f["destination_id"] == "UNASSIGNED"]
+        return Response(
+            {
+                "mode": "live",
+                "generated_at": _iso(generated_at),
+                "dataset": dataset_payload,
+                "tiers": tiers,
+                "mec_devices": mec_devices,
+                "files": files,
+                "unassigned_files": unassigned,
+                "transfers": transfers,
+                "scheduling": {
+                    "files": scheduling_files,
+                    "decisions": decisions,
+                    "decision_source": "Recorded placement / inventory scheduling records",
+                },
+                "capabilities": {
+                    "encryption_confirmed": False,
+                    "transfer_progress_available": False,
+                },
+            }
+        )
+
     def _generate_benchmark_tasks(self, count=12, seed=42):
         """Generate deterministic medical-image benchmark workload using MedMNIST PneumoniaMNIST samples."""
         import random

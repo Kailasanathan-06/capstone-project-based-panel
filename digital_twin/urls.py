@@ -10,6 +10,7 @@ urlpatterns = [
     path("experiments/export-csv/", DigitalTwinViewSet.as_view({"get": "export_experiments_csv", "post": "export_experiments_csv"}), name="digital_twin_export_csv"),
     path("scene/", DigitalTwinViewSet.as_view({"get": "scene"}), name="digital_twin_scene"),
     path("hover/", DigitalTwinViewSet.as_view({"get": "hover_details"}), name="digital_twin_hover"),
+    path("allocation/", DigitalTwinViewSet.as_view({"get": "allocation_details"}), name="digital_twin_allocation"),
     path("resources/", DigitalTwinViewSet.as_view({"get": "resources"}), name="digital_twin_resources"),
     path("attack/", DigitalTwinViewSet.as_view({"post": "attack"}), name="digital_twin_attack"),
     path("mitigate/", DigitalTwinViewSet.as_view({"post": "mitigate"}), name="digital_twin_mitigate"),

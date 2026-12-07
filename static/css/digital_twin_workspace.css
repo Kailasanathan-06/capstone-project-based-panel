@@ -673,3 +673,16 @@ body[data-page="digital_twin"] .app-container { min-height: 100vh; }
   .dtw-progress span { transition: none; }
   .dtw-label { transform: translate(-50%, -100%); }
 }
+
+/* Three-tier allocation summary + in-page storage browser */
+.dtw-tier-summary { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--dtw-line); border-radius: 10px; background: rgba(9, 20, 38, 0.85); font-size: 0.74rem; line-height: 1.5; color: var(--dtw-text); overflow-wrap: anywhere; }
+.dtw-tier-summary-line { margin: 2px 0; }
+.dtw-tier-browser { margin-top: 14px; border-top: 1px solid var(--dtw-line); padding-top: 10px; }
+.dtw-tier-browser h3 { margin: 0 0 8px; font-size: 0.82rem; }
+.dtw-tier-folder { margin: 8px 0; border: 1px solid var(--dtw-line); border-radius: 8px; padding: 6px 8px; }
+.dtw-tier-folder summary { cursor: pointer; font-weight: 600; font-size: 0.76rem; }
+.dtw-tier-file { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 2px; border-top: 1px solid rgba(32,55,87,0.6); font-size: 0.74rem; }
+.dtw-tier-file button, .dtw-tier-download { font-size: 0.7rem; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--dtw-line); background: #0e1d34; color: #9ed8ff; cursor: pointer; text-decoration: none; }
+.dtw-tier-download { display: inline-block; margin: 4px 0; }
+.dtw-tier-preview { width: 100%; max-height: 220px; overflow: auto; white-space: pre-wrap; background: #060b16; border: 1px solid var(--dtw-line); border-radius: 8px; padding: 8px; font-size: 0.7rem; }
+.dtw-tier-empty { font-size: 0.76rem; color: var(--dtw-muted); }

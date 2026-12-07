@@ -1,0 +1,813 @@
+{
+  "catalog_verified_on": "2026-12-07",
+  "constraints": [
+    "Only official public source URLs from datasets/library.py are used.",
+    "No authentication, paywall, rate-limit, or access control is bypassed.",
+    "No synthetic dataset rows are generated; samples are documented subsets of downloaded source files.",
+    "Downloaded source files are archived under data_storage/library_source_cache and never executed."
+  ],
+  "datasets": [
+    {
+      "category": "Healthcare Analytics",
+      "dataset_id": "DATASET-20261207114243-E25EF2",
+      "download_url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+      "errors": [],
+      "file_count": 14,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Diabetes 130-US Hospitals for Years 1999-2008",
+      "package_filename": "secureDT_real_dataset_11_diabetes_hospital.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_11_diabetes_hospital.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "5acd5990c10902f81f0fae934c419942e79456097fb7bb191129878caf191207",
+      "size_bytes": 6352357,
+      "slug": "secureDT_real_dataset_11_diabetes_hospital",
+      "source_name": "UCI Machine Learning Repository (dataset 296)",
+      "source_url": "https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-43_DATASET-20261207114243-E25EF2",
+      "tier_bytes": {
+        "CLOUD": 6263224,
+        "LOCAL": 25568495,
+        "MEC": 6406548
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 12,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-43_DATASET-20261207114243-E25EF2",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-43_DATASET-20261207114243-E25EF2",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-43_DATASET-20261207114243-E25EF2"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Medical Classification",
+      "dataset_id": "DATASET-20261207114244-19BB93",
+      "download_url": "https://web.archive.org/web/20150118224656id_/http://archive.ics.uci.edu/ml/machine-learning-databases/pima-indians-diabetes/pima-indians-diabetes.data",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0 (UCI repository terms)",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Pima Indians Diabetes Database",
+      "package_filename": "secureDT_real_dataset_12_pima_diabetes.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_12_pima_diabetes.zip",
+      "privacy_policy": "LOCAL_ONLY",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "afa965185fc7601584e7490f9cdf1e197d7b8c0c2e3126a53deb8489e10dd0c7",
+      "size_bytes": 27567,
+      "slug": "secureDT_real_dataset_12_pima_diabetes",
+      "source_name": "UCI Machine Learning Repository (classic) / NIDDK via Internet Archive capture",
+      "source_url": "https://archive.ics.uci.edu/ml/datasets/Pima+Indians+Diabetes",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-44_DATASET-20261207114244-19BB93",
+      "tier_bytes": {
+        "CLOUD": 7903,
+        "LOCAL": 49348,
+        "MEC": 7898
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-44_DATASET-20261207114244-19BB93",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-44_DATASET-20261207114244-19BB93",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-44_DATASET-20261207114244-19BB93"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Cardiology / Clinical Records",
+      "dataset_id": "DATASET-20261207114245-053CC6",
+      "download_url": "https://archive.ics.uci.edu/static/public/519/data.csv",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Heart Failure Clinical Records",
+      "package_filename": "secureDT_real_dataset_13_heart_failure.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_13_heart_failure.zip",
+      "privacy_policy": "LOCAL_ONLY",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "a5ec9dff57697837068bdd66d5fba327be881b1e26f1edad15271e1404bd5cb8",
+      "size_bytes": 16399,
+      "slug": "secureDT_real_dataset_13_heart_failure",
+      "source_name": "UCI Machine Learning Repository (dataset 519)",
+      "source_url": "https://archive.ics.uci.edu/dataset/519/heart+failure+clinical+records",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-45_DATASET-20261207114245-053CC6",
+      "tier_bytes": {
+        "CLOUD": 4231,
+        "LOCAL": 33158,
+        "MEC": 4238
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-45_DATASET-20261207114245-053CC6",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-45_DATASET-20261207114245-053CC6",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-45_DATASET-20261207114245-053CC6"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Oncology Diagnostics",
+      "dataset_id": "DATASET-20261207114246-D5308B",
+      "download_url": "https://archive.ics.uci.edu/static/public/15/data.csv",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Breast Cancer Wisconsin (Original)",
+      "package_filename": "secureDT_real_dataset_14_breast_cancer_original.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_14_breast_cancer_original.zip",
+      "privacy_policy": "LOCAL_ONLY",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "626e3f66979e323811bd2b34db4e2145bccf7881a5c991f231df18f2de7d7645",
+      "size_bytes": 20418,
+      "slug": "secureDT_real_dataset_14_breast_cancer_original",
+      "source_name": "UCI Machine Learning Repository (dataset 15)",
+      "source_url": "https://archive.ics.uci.edu/dataset/15/breast+cancer+wisconsin+original",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-46_DATASET-20261207114246-D5308B",
+      "tier_bytes": {
+        "CLOUD": 6802,
+        "LOCAL": 44607,
+        "MEC": 6772
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-46_DATASET-20261207114246-D5308B",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-46_DATASET-20261207114246-D5308B",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-46_DATASET-20261207114246-D5308B"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Medical Image Classification",
+      "dataset_id": "DATASET-20261207114247-855E5C",
+      "download_url": "https://zenodo.org/records/10519652/files/organamnist.npz?download=1",
+      "errors": [],
+      "file_count": 17,
+      "license_name": "CC BY 4.0 (per Zenodo record; DermaMNIST is the CC BY-NC exception, not this subset)",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "OrganAMNIST (MedMNIST v2)",
+      "package_filename": "secureDT_real_dataset_15_organamnist.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_15_organamnist.zip",
+      "privacy_policy": "TRUSTED_EDGE",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "c60e9426c9d4141fea68a9895e7bb2e610e9ebc8d36f638134da297f738b41ba",
+      "size_bytes": 76530702,
+      "slug": "secureDT_real_dataset_15_organamnist",
+      "source_name": "MedMNIST / Zenodo record 10519652",
+      "source_url": "https://zenodo.org/records/10519652",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-47_DATASET-20261207114247-855E5C",
+      "tier_bytes": {
+        "CLOUD": 108,
+        "LOCAL": 60702495,
+        "MEC": 15815844
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 5
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-47_DATASET-20261207114247-855E5C",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-47_DATASET-20261207114247-855E5C",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-47_DATASET-20261207114247-855E5C"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Botnet DDoS Traffic",
+      "dataset_id": "DATASET-20261207114250-A15041",
+      "download_url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Malware-Capture-Botnet-46/capture20110815-2.binetflow.2format",
+      "errors": [],
+      "file_count": 14,
+      "license_name": "CC BY 2.0 (per official dataset page)",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "name": "CTU-13 Capture-46 Virut Botnet (DDoS)",
+      "package_filename": "secureDT_real_dataset_16_ctu13_virut.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_16_ctu13_virut.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "b1ec0fd7586588f6324aee62850cd6e082c6d73a5b10acaec00ff07ac20342ae",
+      "size_bytes": 13379126,
+      "slug": "secureDT_real_dataset_16_ctu13_virut",
+      "source_name": "Stratosphere Laboratory, CTU-13 (Czech Technical University)",
+      "source_url": "https://www.stratosphereips.org/datasets-ctu13",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-50_DATASET-20261207114250-A15041",
+      "tier_bytes": {
+        "CLOUD": 10698597,
+        "LOCAL": 42799536,
+        "MEC": 10685439
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 12,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-50_DATASET-20261207114250-A15041",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-50_DATASET-20261207114250-A15041",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-50_DATASET-20261207114250-A15041"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "IoT Intrusion Detection",
+      "dataset_id": "DATASET-20261207114252-56B6E2",
+      "download_url": "https://mcfp.felk.cvut.cz/publicDatasets/IoT-23-Dataset/IndividualScenarios/CTU-IoT-Malware-Capture-1-1/bro/CTU-IoT-Malware-1-1.conn.log.labeled",
+      "errors": [],
+      "file_count": 14,
+      "license_name": "CC BY 2.0 (per official dataset page)",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "name": "IoT-23 Capture-1-1 Labeled Conn Log",
+      "package_filename": "secureDT_real_dataset_17_iot23_connlog.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_17_iot23_connlog.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "62d08eee6c7c8400bed990a8423b8ffa0d4e1f84d0c590326903c483bd46a60a",
+      "size_bytes": 457932,
+      "slug": "secureDT_real_dataset_17_iot23_connlog",
+      "source_name": "Stratosphere Laboratory, IoT-23 (Czech Technical University)",
+      "source_url": "https://www.stratosphereips.org/datasets-iot23",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-52_DATASET-20261207114252-56B6E2",
+      "tier_bytes": {
+        "CLOUD": 340017,
+        "LOCAL": 1365018,
+        "MEC": 335077
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 12,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-52_DATASET-20261207114252-56B6E2",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-52_DATASET-20261207114252-56B6E2",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-52_DATASET-20261207114252-56B6E2"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "IoT DDoS Flows",
+      "dataset_id": "DATASET-20261207114253-9D5AE0",
+      "download_url": "https://zenodo.org/records/24514832/files/SHIoT-DDoS_flows.zip?download=1",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0 (deposit LICENSE-DATA for author-created data)",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "SHIoT-DDoS Flow Records",
+      "package_filename": "secureDT_real_dataset_18_shiot_ddos.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_18_shiot_ddos.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "4f1ec9e27a2b8bca3d43bcc2ff544beda7c3ff448349c0afaffad88957efe593",
+      "size_bytes": 2187872,
+      "slug": "secureDT_real_dataset_18_shiot_ddos",
+      "source_name": "Zenodo record 24514832 (Cvitic & Perakovic, Univ. of Zagreb)",
+      "source_url": "https://zenodo.org/records/24514832",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-53_DATASET-20261207114253-9D5AE0",
+      "tier_bytes": {
+        "CLOUD": 1181393,
+        "LOCAL": 5836969,
+        "MEC": 1422064
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-53_DATASET-20261207114253-9D5AE0",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-53_DATASET-20261207114253-9D5AE0",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-53_DATASET-20261207114253-9D5AE0"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "IoT Flow Packet Labels",
+      "dataset_id": "DATASET-20261207114254-89B5C1",
+      "download_url": "https://zenodo.org/records/24514832/files/IoTID20_packet_level_labels.zip?download=1",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0 (deposit LICENSE-DATA for author-created data)",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "IoTID20 Packet-Level Flow Labels",
+      "package_filename": "secureDT_real_dataset_19_iotid20_labels.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_19_iotid20_labels.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "6931264926dce6c61a6ab02bdc6a825ed72e8bb8cbc1758f7405c54e60709730",
+      "size_bytes": 190656,
+      "slug": "secureDT_real_dataset_19_iotid20_labels",
+      "source_name": "Zenodo record 24514832 (Cvitic & Perakovic, Univ. of Zagreb)",
+      "source_url": "https://zenodo.org/records/24514832",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-54_DATASET-20261207114254-89B5C1",
+      "tier_bytes": {
+        "CLOUD": 252798,
+        "LOCAL": 1022859,
+        "MEC": 251610
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-54_DATASET-20261207114254-89B5C1",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-54_DATASET-20261207114254-89B5C1",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-54_DATASET-20261207114254-89B5C1"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Network Intrusion Detection",
+      "dataset_id": "DATASET-20261207114255-3AC463",
+      "download_url": "https://zenodo.org/records/3768048/files/KDDTrain+.txt?download=1",
+      "errors": [],
+      "file_count": 17,
+      "license_name": "ISCX redistribution terms: may be redistributed/republished/mirrored with citation",
+      "license_url": "https://www.unb.ca/cic/datasets/nsl.html",
+      "name": "NSL-KDD (ISCX)",
+      "package_filename": "secureDT_real_dataset_20_nsl_kdd.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_20_nsl_kdd.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "44305b6164fa598d6c24086439393008ad5728236ac178e69255e007a625b993",
+      "size_bytes": 5412498,
+      "slug": "secureDT_real_dataset_20_nsl_kdd",
+      "source_name": "Canadian Institute for Cybersecurity (ISCX NSL-KDD) via Zenodo record 3768048",
+      "source_url": "https://www.unb.ca/cic/datasets/nsl.html",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-55_DATASET-20261207114255-3AC463",
+      "tier_bytes": {
+        "CLOUD": 7516293,
+        "LOCAL": 30091023,
+        "MEC": 7517559
+      },
+      "tier_file_counts": {
+        "CLOUD": 2,
+        "LOCAL": 13,
+        "MEC": 2
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-55_DATASET-20261207114255-3AC463",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-55_DATASET-20261207114255-3AC463",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-55_DATASET-20261207114255-3AC463"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Handwritten Digit Recognition",
+      "dataset_id": "DATASET-20261207114256-C5C1B4",
+      "download_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+      "errors": [],
+      "file_count": 43,
+      "license_name": "MNIST terms: free for research/education use with citation (MIT per HF dataset card)",
+      "license_url": "https://huggingface.co/datasets/ylecun/mnist",
+      "name": "MNIST Handwritten Digits (complete)",
+      "package_filename": "secureDT_real_dataset_21_mnist.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_21_mnist.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "e6eaf6878f762254bc6c9116a420d5f7c5edf82ac2a40df2f26ee8083684a4c2",
+      "size_bytes": 23213639,
+      "slug": "secureDT_real_dataset_21_mnist",
+      "source_name": "MNIST (LeCun et al.) via Keras dataset mirror / Hugging Face ylecun/mnist",
+      "source_url": "https://huggingface.co/datasets/ylecun/mnist",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-56_DATASET-20261207114256-C5C1B4",
+      "tier_bytes": {
+        "CLOUD": 1021806,
+        "LOCAL": 21384184,
+        "MEC": 1643122
+      },
+      "tier_file_counts": {
+        "CLOUD": 16,
+        "LOCAL": 11,
+        "MEC": 16
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-56_DATASET-20261207114256-C5C1B4",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-56_DATASET-20261207114256-C5C1B4",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-56_DATASET-20261207114256-C5C1B4"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Fashion Image Classification",
+      "dataset_id": "DATASET-20261207114258-BB5FFB",
+      "download_url": "https://github.com/zalandoresearch/fashion-mnist/raw/master/data/fashion/train-images-idx3-ubyte.gz",
+      "errors": [],
+      "file_count": 1218,
+      "license_name": "MIT (repository license)",
+      "license_url": "https://github.com/zalandoresearch/fashion-mnist",
+      "name": "Fashion-MNIST",
+      "package_filename": "secureDT_real_dataset_22_fashion_mnist.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_22_fashion_mnist.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL ORIGINAL + SAMPLE PARTITIONS",
+      "sha256": "10bf2bfbdbbca32bfa011da44e0a733abd91fa2749e642e003a23fefffff6b0b",
+      "size_bytes": 32033282,
+      "slug": "secureDT_real_dataset_22_fashion_mnist",
+      "source_name": "Zalando Research (official Fashion-MNIST repository)",
+      "source_url": "https://github.com/zalandoresearch/fashion-mnist",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-42-58_DATASET-20261207114258-BB5FFB",
+      "tier_bytes": {
+        "CLOUD": 239467,
+        "LOCAL": 32327235,
+        "MEC": 240476
+      },
+      "tier_file_counts": {
+        "CLOUD": 401,
+        "LOCAL": 416,
+        "MEC": 401
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-42-58_DATASET-20261207114258-BB5FFB",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-42-58_DATASET-20261207114258-BB5FFB",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-42-58_DATASET-20261207114258-BB5FFB"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Computer Vision Benchmark",
+      "dataset_id": "DATASET-20261207114342-8F6B8B",
+      "download_url": "https://huggingface.co/datasets/cifar10/resolve/main/plain_text/train-00000-of-00001.parquet",
+      "errors": [],
+      "file_count": 1214,
+      "license_name": "CIFAR terms (free for non-commercial research with attribution; see tar README)",
+      "license_url": "https://www.cs.toronto.edu/~kriz/cifar.html",
+      "name": "CIFAR-10",
+      "package_filename": "secureDT_real_dataset_23_cifar10.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_23_cifar10.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "2a73a4a612d2180981b4ae1c69d85be15289425d69bf36012ad8e5b50a347320",
+      "size_bytes": 3259994,
+      "slug": "secureDT_real_dataset_23_cifar10",
+      "source_name": "University of Toronto (Krizhevsky et al.) via Hugging Face cifar10 mirror",
+      "source_url": "https://www.cs.toronto.edu/~kriz/cifar.html",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-43-42_DATASET-20261207114342-8F6B8B",
+      "tier_bytes": {
+        "CLOUD": 945876,
+        "LOCAL": 2126555,
+        "MEC": 951397
+      },
+      "tier_file_counts": {
+        "CLOUD": 401,
+        "LOCAL": 412,
+        "MEC": 401
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-43-42_DATASET-20261207114342-8F6B8B",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-43-42_DATASET-20261207114342-8F6B8B",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-43-42_DATASET-20261207114342-8F6B8B"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Fine-grained Image Classification",
+      "dataset_id": "DATASET-20261207114410-3342B5",
+      "download_url": "https://huggingface.co/datasets/cifar100/resolve/main/cifar100/train-00000-of-00001.parquet",
+      "errors": [],
+      "file_count": 1214,
+      "license_name": "CIFAR terms (free for non-commercial research with attribution; see tar README)",
+      "license_url": "https://www.cs.toronto.edu/~kriz/cifar.html",
+      "name": "CIFAR-100",
+      "package_filename": "secureDT_real_dataset_24_cifar100.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_24_cifar100.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "2b395cb8dfb2c9c942a4b7241a78be65f5021dcedc041ce484b722e46e7b835f",
+      "size_bytes": 3234736,
+      "slug": "secureDT_real_dataset_24_cifar100",
+      "source_name": "University of Toronto (Krizhevsky et al.) via Hugging Face cifar100 mirror",
+      "source_url": "https://www.cs.toronto.edu/~kriz/cifar.html",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-44-10_DATASET-20261207114410-3342B5",
+      "tier_bytes": {
+        "CLOUD": 926016,
+        "LOCAL": 2142850,
+        "MEC": 939642
+      },
+      "tier_file_counts": {
+        "CLOUD": 401,
+        "LOCAL": 412,
+        "MEC": 401
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-44-10_DATASET-20261207114410-3342B5",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-44-10_DATASET-20261207114410-3342B5",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-44-10_DATASET-20261207114410-3342B5"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Traffic Sign Recognition",
+      "dataset_id": "DATASET-20261207114440-B1CC90",
+      "download_url": "https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/GTSRB-Training_fixed.zip",
+      "errors": [],
+      "file_count": 1260,
+      "license_name": "RUB benchmark terms (research use with citation; no commercial license stated)",
+      "license_url": "https://benchmark.ini.rub.de/?section=gtsrb&subsection=download",
+      "name": "GTSRB German Traffic Sign Recognition Benchmark",
+      "package_filename": "secureDT_real_dataset_25_gtsrb.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_25_gtsrb.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "64815a267be70249eca48bf47513af2ef38d4650c9d46c5994527f5735c756d5",
+      "size_bytes": 7683470,
+      "slug": "secureDT_real_dataset_25_gtsrb",
+      "source_name": "Ruhr-Universit\u00e4t Bochum GTSRB benchmark (ERDA hosting)",
+      "source_url": "https://sid.erda.dk/public/archives/daaeac0d7ce1152aea9b61d9f1e19370/published-archive.html",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-44-40_DATASET-20261207114440-B1CC90",
+      "tier_bytes": {
+        "CLOUD": 2351509,
+        "LOCAL": 4654632,
+        "MEC": 2339549
+      },
+      "tier_file_counts": {
+        "CLOUD": 402,
+        "LOCAL": 456,
+        "MEC": 402
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-44-40_DATASET-20261207114440-B1CC90",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-44-40_DATASET-20261207114440-B1CC90",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-44-40_DATASET-20261207114440-B1CC90"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Sentiment Analysis",
+      "dataset_id": "DATASET-20261207114528-52AF18",
+      "download_url": "http://ai.stanford.edu/~amaas/data/sentiment/aclImdb_v1.tar.gz",
+      "errors": [],
+      "file_count": 1213,
+      "license_name": "Stanford terms of use (research purposes with attribution)",
+      "license_url": "http://ai.stanford.edu/~amaas/data/sentiment/",
+      "name": "IMDB Movie Reviews (sample)",
+      "package_filename": "secureDT_real_dataset_26_imdb_reviews.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_26_imdb_reviews.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "2c187a132a1e459766b9b6248c598c58c095e108938527bddfe44ebb5958574a",
+      "size_bytes": 1234224,
+      "slug": "secureDT_real_dataset_26_imdb_reviews",
+      "source_name": "Stanford Large Movie Review Dataset (Maas et al.)",
+      "source_url": "http://ai.stanford.edu/~amaas/data/sentiment/",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-45-28_DATASET-20261207114528-52AF18",
+      "tier_bytes": {
+        "CLOUD": 264194,
+        "LOCAL": 2013922,
+        "MEC": 283482
+      },
+      "tier_file_counts": {
+        "CLOUD": 201,
+        "LOCAL": 811,
+        "MEC": 201
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-45-28_DATASET-20261207114528-52AF18",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-45-28_DATASET-20261207114528-52AF18",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-45-28_DATASET-20261207114528-52AF18"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "News Text Classification",
+      "dataset_id": "DATASET-20261207114604-C1C5D8",
+      "download_url": "https://huggingface.co/datasets/fancyzhx/ag_news/resolve/main/data/train-00000-of-00001.parquet",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "Unknown on HF dataset card (original news-agency articles)",
+      "license_url": "https://huggingface.co/datasets/fancyzhx/ag_news",
+      "name": "AG News Corpus (sample)",
+      "package_filename": "secureDT_real_dataset_27_ag_news.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_27_ag_news.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "fdee00b815bcf6beabe4e5f3e4750b8eaaead5e8bb42c920bbfde07edd090eb3",
+      "size_bytes": 188322,
+      "slug": "secureDT_real_dataset_27_ag_news",
+      "source_name": "AG News Corpus (Zhang et al. 2015) via Hugging Face fancyzhx/ag_news",
+      "source_url": "https://huggingface.co/datasets/fancyzhx/ag_news",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-46-04_DATASET-20261207114604-C1C5D8",
+      "tier_bytes": {
+        "CLOUD": 86531,
+        "LOCAL": 330027,
+        "MEC": 71762
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-46-04_DATASET-20261207114604-C1C5D8",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-46-04_DATASET-20261207114604-C1C5D8",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-46-04_DATASET-20261207114604-C1C5D8"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Energy Time-Series",
+      "dataset_id": "DATASET-20261207114609-7DDCD1",
+      "download_url": "https://archive.ics.uci.edu/static/public/374/appliances+energy+prediction.zip",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Appliances Energy Prediction",
+      "package_filename": "secureDT_real_dataset_28_appliances_energy.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_28_appliances_energy.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "23b3c89a1be8ac4af13160f1e5b0eb7ec4f785220d13e24d29c6f56b7adadb21",
+      "size_bytes": 3491695,
+      "slug": "secureDT_real_dataset_28_appliances_energy",
+      "source_name": "UCI Machine Learning Repository (dataset 374)",
+      "source_url": "https://archive.ics.uci.edu/dataset/374/appliances+energy+prediction",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-46-09_DATASET-20261207114609-7DDCD1",
+      "tier_bytes": {
+        "CLOUD": 3987091,
+        "LOCAL": 15982786,
+        "MEC": 3986485
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-46-09_DATASET-20261207114609-7DDCD1",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-46-09_DATASET-20261207114609-7DDCD1",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-46-09_DATASET-20261207114609-7DDCD1"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Environmental Time-Series",
+      "dataset_id": "DATASET-20261207114613-EFD59E",
+      "download_url": "https://archive.ics.uci.edu/static/public/381/beijing+pm2+5+data.zip",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Beijing PM2.5 Data",
+      "package_filename": "secureDT_real_dataset_29_beijing_pm25.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_29_beijing_pm25.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "FULL",
+      "sha256": "ea94262a5f620496b12b077673a9ef8cab9eaa3b1246ea1cbf3c81d1b0281cac",
+      "size_bytes": 1022849,
+      "slug": "secureDT_real_dataset_29_beijing_pm25",
+      "source_name": "UCI Machine Learning Repository (dataset 381)",
+      "source_url": "https://archive.ics.uci.edu/dataset/381/beijing+pm2+5+data",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-46-13_DATASET-20261207114613-EFD59E",
+      "tier_bytes": {
+        "CLOUD": 658258,
+        "LOCAL": 2676269,
+        "MEC": 659978
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-46-13_DATASET-20261207114613-EFD59E",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-46-13_DATASET-20261207114613-EFD59E",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-46-13_DATASET-20261207114613-EFD59E"
+      },
+      "verified_on": "2026-12-07"
+    },
+    {
+      "category": "Electricity Consumption Time-Series",
+      "dataset_id": "DATASET-20261207114618-3D3887",
+      "download_url": "https://archive.ics.uci.edu/static/public/321/electricityloaddiagrams20112014.zip",
+      "errors": [],
+      "file_count": 13,
+      "license_name": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "name": "Electricity Load Diagrams 2011-2014",
+      "package_filename": "secureDT_real_dataset_30_electricity_load.zip",
+      "package_path": "data_storage\\dataset_library\\secureDT_real_dataset_30_electricity_load.zip",
+      "privacy_policy": "CLOUD_ALLOWED",
+      "reconstruction_status": "PASS",
+      "scope": "DOCUMENTED SAMPLE",
+      "sha256": "bc285e61b07cbe01cb8c08ac99f337213df54339addd2f6fd4f3a65c921b3796",
+      "size_bytes": 4004121,
+      "slug": "secureDT_real_dataset_30_electricity_load",
+      "source_name": "UCI Machine Learning Repository (dataset 321)",
+      "source_url": "https://archive.ics.uci.edu/dataset/321/electricityloaddiagrams20112014",
+      "status": "VERIFIED",
+      "storage_folder": "2026-12-07_11-46-18_DATASET-20261207114618-3D3887",
+      "tier_bytes": {
+        "CLOUD": 2021877,
+        "LOCAL": 8093170,
+        "MEC": 2022839
+      },
+      "tier_file_counts": {
+        "CLOUD": 1,
+        "LOCAL": 11,
+        "MEC": 1
+      },
+      "tier_paths": {
+        "CLOUD": "C:\\Users\\mkail\\SecureDT\\Cloud_Storage\\2026-12-07_11-46-18_DATASET-20261207114618-3D3887",
+        "LOCAL": "C:\\Users\\mkail\\SecureDT\\Local_Storage\\2026-12-07_11-46-18_DATASET-20261207114618-3D3887",
+        "MEC": "C:\\Users\\mkail\\SecureDT\\MEC_Storage\\MEC-EMULATOR\\2026-12-07_11-46-18_DATASET-20261207114618-3D3887"
+      },
+      "verified_on": "2026-12-07"
+    }
+  ],
+  "generated_at": "2026-12-07T11:47:32.222778+00:00",
+  "restricted_sources": [
+    {
+      "name": "CIC-DDoS2019",
+      "reason": "Official download requires a registration form (cicresearch.ca); access controls were not bypassed. CTU-13 Virut capture packaged as same-category replacement (dataset 16).",
+      "source_url": "https://www.unb.ca/cic/datasets/ddos-2019.html",
+      "status": "NOT_PACKAGED"
+    },
+    {
+      "name": "CSE-CIC-IDS2018",
+      "reason": "Official download requires a registration form; access controls were not bypassed. IoT-23 capture 1-1 packaged as same-category replacement (dataset 17).",
+      "source_url": "https://www.unb.ca/cic/datasets/ids-2018.html",
+      "status": "NOT_PACKAGED"
+    },
+    {
+      "name": "Bot-IoT (UNSW)",
+      "reason": "Official distribution is 69.3 GB pcaps / 16.7 GB flow CSV via SharePoint; not downloadable within deployment limits. SHIoT-DDoS CC BY flows packaged as replacement (dataset 18).",
+      "source_url": "https://research.unsw.edu.au/projects/bot-iot-dataset",
+      "status": "NOT_PACKAGED"
+    },
+    {
+      "name": "TON_IoT (UNSW)",
+      "reason": "Official distribution via SharePoint (many GB) and UQ NetFlow mirror behind a JS SSO portal; not downloadable in this deployment without authentication. IoTID20 CC BY packet labels packaged as replacement (dataset 19).",
+      "source_url": "https://research.unsw.edu.au/projects/toniot-datasets",
+      "status": "NOT_PACKAGED"
+    },
+    {
+      "name": "UCI Heart Disease (candidate duplicate)",
+      "reason": "Same UCI Cleveland source as existing library dataset 10; replaced by UCI Heart Failure Clinical Records (dataset 13) to avoid duplication.",
+      "source_url": "https://archive.ics.uci.edu/dataset/45/heart+disease",
+      "status": "REPLACED_DUPLICATE"
+    },
+    {
+      "name": "CIFAR-10 / CIFAR-100 / GTSRB / IMDB / Electricity full files",
+      "reason": "Full official files (169-678 MB) exceed SecureDT ingest limits (120 MB archive, 100 MB single file, 2000 files); documented samples packaged and full downloads retained in data_storage/library_source_cache with SHA-256 recorded in each package.",
+      "source_url": "https://www.cs.toronto.edu/~kriz/cifar.html",
+      "status": "SAMPLE_PACKAGED_FULL_RETAINED_IN_CACHE"
+    }
+  ],
+  "schema": "securedt.dataset_collection20.v1",
+  "storage_note": "LOCAL is the real local filesystem; MEC and CLOUD are the deployment's labelled local emulators (MEC-EMULATOR / LOCAL CLOUD EMULATOR), not separate physical hardware or a real cloud provider.",
+  "storage_root": "C:\\Users\\mkail\\SecureDT"
+}

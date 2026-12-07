@@ -4,6 +4,9 @@ credentials/
 instance/
 *.pem
 *.key
+*.pfx
+*.p12
+*.cer
 
 # Database
 db.sqlite3

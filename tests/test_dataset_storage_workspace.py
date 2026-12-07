@@ -105,8 +105,8 @@ def build_test_archive(blocked_cloud_policy="CLOUD_ALLOWED"):
 
 
 class DatasetLibraryWorkspaceTests(TestCase):
-    def test_catalog_has_ten_verified_packages_with_valid_manifests(self):
-        self.assertEqual(len(DATASETS), 10)
+    def test_catalog_has_thirty_verified_packages_with_valid_manifests(self):
+        self.assertEqual(len(DATASETS), 30)
         for entry in DATASETS:
             path = package_path(entry)
             self.assertTrue(path.is_file(), f"Missing package: {path}")
@@ -135,8 +135,8 @@ class DatasetLibraryWorkspaceTests(TestCase):
         response = self.client.get(reverse("library_list_api"))
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["count"], 10)
-        self.assertEqual(len(data["categories"]), 10)
+        self.assertEqual(data["count"], 30)
+        self.assertEqual(len(data["categories"]), 30)
 
         filtered = self.client.get(reverse("library_list_api"), {"search": "medical", "sort": "size_asc"}).json()
         self.assertGreaterEqual(filtered["count"], 1)

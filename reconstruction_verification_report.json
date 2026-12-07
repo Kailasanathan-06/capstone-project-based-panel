@@ -1,0 +1,564 @@
+{
+  "generated_at": "2026-12-07T11:47:32.222778+00:00",
+  "results": [
+    {
+      "detail": {
+        "original_data_rows": 101766,
+        "original_sha256": "0689e7ec031237dc63031b938805c48377748761a3b26acab621567afa24df97",
+        "reconstructed_data_rows": 101766,
+        "reconstructed_sha256": "45d337398e3d5c335b821e4b00f002ac58a1ebd380b432be64c51e6f3ec06e39"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 101766,
+        "original_sha256": "0689e7ec031237dc63031b938805c48377748761a3b26acab621567afa24df97",
+        "reconstructed_data_rows": 101766,
+        "reconstructed_sha256": "45d337398e3d5c335b821e4b00f002ac58a1ebd380b432be64c51e6f3ec06e39"
+      },
+      "slug": "secureDT_real_dataset_11_diabetes_hospital",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 768,
+        "original_sha256": "06f5b7c2cd7bca686fda4f92eab5f61e7ff6426a9acefa2e3dda04fc54293cf5",
+        "reconstructed_data_rows": 768,
+        "reconstructed_sha256": "06f5b7c2cd7bca686fda4f92eab5f61e7ff6426a9acefa2e3dda04fc54293cf5"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 768,
+        "original_sha256": "06f5b7c2cd7bca686fda4f92eab5f61e7ff6426a9acefa2e3dda04fc54293cf5",
+        "reconstructed_data_rows": 768,
+        "reconstructed_sha256": "06f5b7c2cd7bca686fda4f92eab5f61e7ff6426a9acefa2e3dda04fc54293cf5"
+      },
+      "slug": "secureDT_real_dataset_12_pima_diabetes",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 299,
+        "original_sha256": "54349729933cffdde5c92068572a89761bb53df50cc28250b0915fd18066976c",
+        "reconstructed_data_rows": 299,
+        "reconstructed_sha256": "3aa2fc0cae20a9da788009125a76a30f1afdc1c24bcdd6592c26026f7bd33c4d"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 299,
+        "original_sha256": "54349729933cffdde5c92068572a89761bb53df50cc28250b0915fd18066976c",
+        "reconstructed_data_rows": 299,
+        "reconstructed_sha256": "3aa2fc0cae20a9da788009125a76a30f1afdc1c24bcdd6592c26026f7bd33c4d"
+      },
+      "slug": "secureDT_real_dataset_13_heart_failure",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 699,
+        "original_sha256": "3fb81e10c657874f9db975b43a5c10fd0f95ec9ca33150962d486fd4740a8701",
+        "reconstructed_data_rows": 699,
+        "reconstructed_sha256": "213f65752fc4f538c2705ab377fd0199f15b853c7aeeaa84a8cab6b1e5cbc10d"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 699,
+        "original_sha256": "3fb81e10c657874f9db975b43a5c10fd0f95ec9ca33150962d486fd4740a8701",
+        "reconstructed_data_rows": 699,
+        "reconstructed_sha256": "213f65752fc4f538c2705ab377fd0199f15b853c7aeeaa84a8cab6b1e5cbc10d"
+      },
+      "slug": "secureDT_real_dataset_14_breast_cancer_original",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "arrays": {
+          "test_images": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_test.npz:images",
+            "shape": [
+              17778,
+              28,
+              28
+            ]
+          },
+          "test_labels": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_test.npz:labels",
+            "shape": [
+              17778,
+              1
+            ]
+          },
+          "train_images": {
+            "equal": true,
+            "partition": "local_partition/organamnist_train.npz:images",
+            "shape": [
+              34561,
+              28,
+              28
+            ]
+          },
+          "train_labels": {
+            "equal": true,
+            "partition": "local_partition/organamnist_train.npz:labels",
+            "shape": [
+              34561,
+              1
+            ]
+          },
+          "val_images": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_val.npz:images",
+            "shape": [
+              6491,
+              28,
+              28
+            ]
+          },
+          "val_labels": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_val.npz:labels",
+            "shape": [
+              6491,
+              1
+            ]
+          }
+        },
+        "checked": 6
+      },
+      "errors": [],
+      "method": {
+        "arrays": {
+          "test_images": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_test.npz:images",
+            "shape": [
+              17778,
+              28,
+              28
+            ]
+          },
+          "test_labels": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_test.npz:labels",
+            "shape": [
+              17778,
+              1
+            ]
+          },
+          "train_images": {
+            "equal": true,
+            "partition": "local_partition/organamnist_train.npz:images",
+            "shape": [
+              34561,
+              28,
+              28
+            ]
+          },
+          "train_labels": {
+            "equal": true,
+            "partition": "local_partition/organamnist_train.npz:labels",
+            "shape": [
+              34561,
+              1
+            ]
+          },
+          "val_images": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_val.npz:images",
+            "shape": [
+              6491,
+              28,
+              28
+            ]
+          },
+          "val_labels": {
+            "equal": true,
+            "partition": "mec_partition/organamnist_val.npz:labels",
+            "shape": [
+              6491,
+              1
+            ]
+          }
+        },
+        "checked": 6
+      },
+      "slug": "secureDT_real_dataset_15_organamnist",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 129832,
+        "original_sha256": "f6fd1d0fd8e13cbd54a2e8e5235dc6dce0d2beee58b78ce2c176646cf00c3807",
+        "reconstructed_data_rows": 129832,
+        "reconstructed_sha256": "c6e38e83b98898dffabdb6ce5f8215bdb3cebccd8209a33655d9940955dab5d3"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 129832,
+        "original_sha256": "f6fd1d0fd8e13cbd54a2e8e5235dc6dce0d2beee58b78ce2c176646cf00c3807",
+        "reconstructed_data_rows": 129832,
+        "reconstructed_sha256": "c6e38e83b98898dffabdb6ce5f8215bdb3cebccd8209a33655d9940955dab5d3"
+      },
+      "slug": "secureDT_real_dataset_16_ctu13_virut",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 7008,
+        "original_sha256": "8bdfdd3a21577da2290363eb34cda8762aba6dbecfefc03da0c0176fb50f9cf6",
+        "reconstructed_data_rows": 7008,
+        "reconstructed_sha256": "247c5bac12cae266d479ee9a99a9f684bdde9c42221fec42b7f0a1a080440093"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 7008,
+        "original_sha256": "8bdfdd3a21577da2290363eb34cda8762aba6dbecfefc03da0c0176fb50f9cf6",
+        "reconstructed_data_rows": 7008,
+        "reconstructed_sha256": "247c5bac12cae266d479ee9a99a9f684bdde9c42221fec42b7f0a1a080440093"
+      },
+      "slug": "secureDT_real_dataset_17_iot23_connlog",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 12258,
+        "original_sha256": "8a987943a9144834cc9e6c54c071edc763be687a113507245a3b40db2234aa06",
+        "reconstructed_data_rows": 12258,
+        "reconstructed_sha256": "7c90ff0d1e1af1a68527cadc655500e036abfc3b74a620e65bd54e9b90796334"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 12258,
+        "original_sha256": "8a987943a9144834cc9e6c54c071edc763be687a113507245a3b40db2234aa06",
+        "reconstructed_data_rows": 12258,
+        "reconstructed_sha256": "7c90ff0d1e1af1a68527cadc655500e036abfc3b74a620e65bd54e9b90796334"
+      },
+      "slug": "secureDT_real_dataset_18_shiot_ddos",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 12035,
+        "original_sha256": "5446ceaeb3108873f9d052b189b3de6e831e7db6a497d0583b7915926d7a7e8c",
+        "reconstructed_data_rows": 12035,
+        "reconstructed_sha256": "5fcbf1ccf960f2492d09da8d4cac2ba11e202d2e5c3776586437b53a3caffedf"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 12035,
+        "original_sha256": "5446ceaeb3108873f9d052b189b3de6e831e7db6a497d0583b7915926d7a7e8c",
+        "reconstructed_data_rows": 12035,
+        "reconstructed_sha256": "5fcbf1ccf960f2492d09da8d4cac2ba11e202d2e5c3776586437b53a3caffedf"
+      },
+      "slug": "secureDT_real_dataset_19_iotid20_labels",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "KDDTest": {
+          "original_data_rows": 22544,
+          "original_sha256": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84",
+          "reconstructed_data_rows": 22544,
+          "reconstructed_sha256": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84"
+        },
+        "KDDTrain": {
+          "original_data_rows": 125973,
+          "original_sha256": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95",
+          "reconstructed_data_rows": 125973,
+          "reconstructed_sha256": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95"
+        }
+      },
+      "errors": [],
+      "method": {
+        "KDDTest": {
+          "original_data_rows": 22544,
+          "original_sha256": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84",
+          "reconstructed_data_rows": 22544,
+          "reconstructed_sha256": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84"
+        },
+        "KDDTrain": {
+          "original_data_rows": 125973,
+          "original_sha256": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95",
+          "reconstructed_data_rows": 125973,
+          "reconstructed_sha256": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95"
+        }
+      },
+      "slug": "secureDT_real_dataset_20_nsl_kdd",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "arrays": {
+          "x_test": {
+            "equal": true,
+            "partition": "mec_partition/mnist_test.npz:images",
+            "shape": [
+              10000,
+              28,
+              28
+            ]
+          },
+          "x_train": {
+            "equal": true,
+            "partition": "local_partition/mnist_train.npz:images",
+            "shape": [
+              60000,
+              28,
+              28
+            ]
+          },
+          "y_test": {
+            "equal": true,
+            "partition": "mec_partition/mnist_test.npz:labels",
+            "shape": [
+              10000
+            ]
+          },
+          "y_train": {
+            "equal": true,
+            "partition": "local_partition/mnist_train.npz:labels",
+            "shape": [
+              60000
+            ]
+          }
+        },
+        "checked": 4
+      },
+      "errors": [],
+      "method": {
+        "arrays": {
+          "x_test": {
+            "equal": true,
+            "partition": "mec_partition/mnist_test.npz:images",
+            "shape": [
+              10000,
+              28,
+              28
+            ]
+          },
+          "x_train": {
+            "equal": true,
+            "partition": "local_partition/mnist_train.npz:images",
+            "shape": [
+              60000,
+              28,
+              28
+            ]
+          },
+          "y_test": {
+            "equal": true,
+            "partition": "mec_partition/mnist_test.npz:labels",
+            "shape": [
+              10000
+            ]
+          },
+          "y_train": {
+            "equal": true,
+            "partition": "local_partition/mnist_train.npz:labels",
+            "shape": [
+              60000
+            ]
+          }
+        },
+        "checked": 4
+      },
+      "slug": "secureDT_real_dataset_21_mnist",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "errors": [],
+      "method": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "slug": "secureDT_real_dataset_22_fashion_mnist",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "errors": [],
+      "method": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "slug": "secureDT_real_dataset_23_cifar10",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "errors": [],
+      "method": {
+        "files_present": 1200,
+        "sample_rows": 1200,
+        "sha256_matches": 1200,
+        "tier_file_counts": {
+          "cloud_partition": 400,
+          "local_partition": 400,
+          "mec_partition": 400
+        }
+      },
+      "slug": "secureDT_real_dataset_24_cifar100",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "files_present": 1204,
+        "sample_rows": 1204,
+        "sha256_matches": 1204,
+        "tier_file_counts": {
+          "cloud_partition": 401,
+          "local_partition": 402,
+          "mec_partition": 401
+        }
+      },
+      "errors": [],
+      "method": {
+        "files_present": 1204,
+        "sample_rows": 1204,
+        "sha256_matches": 1204,
+        "tier_file_counts": {
+          "cloud_partition": 401,
+          "local_partition": 402,
+          "mec_partition": 401
+        }
+      },
+      "slug": "secureDT_real_dataset_25_gtsrb",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "files_present": 600,
+        "sample_rows": 600,
+        "sha256_matches": 600,
+        "tier_file_counts": {
+          "cloud_partition": 200,
+          "local_partition": 200,
+          "mec_partition": 200
+        }
+      },
+      "errors": [],
+      "method": {
+        "files_present": 600,
+        "sample_rows": 600,
+        "sha256_matches": 600,
+        "tier_file_counts": {
+          "cloud_partition": 200,
+          "local_partition": 200,
+          "mec_partition": 200
+        }
+      },
+      "slug": "secureDT_real_dataset_26_imdb_reviews",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 900,
+        "original_sha256": "80a74740542551c9f36c4808ec3a37dae8c5bfdcfecdd9b91cc52d97075421c4",
+        "reconstructed_data_rows": 900,
+        "reconstructed_sha256": "3bc99b9a8cb50b3a5b51d69c28c48d14a902d3a8683dd5db80f28f90e646cef1"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 900,
+        "original_sha256": "80a74740542551c9f36c4808ec3a37dae8c5bfdcfecdd9b91cc52d97075421c4",
+        "reconstructed_data_rows": 900,
+        "reconstructed_sha256": "3bc99b9a8cb50b3a5b51d69c28c48d14a902d3a8683dd5db80f28f90e646cef1"
+      },
+      "slug": "secureDT_real_dataset_27_ag_news",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 19735,
+        "original_sha256": "2820bf712ad0275cb18b85a05250926100d8e65ebb9f4d2d016ca91ea152a25d",
+        "reconstructed_data_rows": 19735,
+        "reconstructed_sha256": "8047d5cc6af7b4487a654c8fd2c65735b0af1ab3d5d7b52efad27dbbe8c036da"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 19735,
+        "original_sha256": "2820bf712ad0275cb18b85a05250926100d8e65ebb9f4d2d016ca91ea152a25d",
+        "reconstructed_data_rows": 19735,
+        "reconstructed_sha256": "8047d5cc6af7b4487a654c8fd2c65735b0af1ab3d5d7b52efad27dbbe8c036da"
+      },
+      "slug": "secureDT_real_dataset_28_appliances_energy",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 43824,
+        "original_sha256": "4127f868775e31b3956522adc0ec75af8937dde6a3896e8beed3a376c6d27f1c",
+        "reconstructed_data_rows": 43824,
+        "reconstructed_sha256": "462ab1676c976fff8f5035674e1bba10419e47494967e12685cdcb1c687b4779"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 43824,
+        "original_sha256": "4127f868775e31b3956522adc0ec75af8937dde6a3896e8beed3a376c6d27f1c",
+        "reconstructed_data_rows": 43824,
+        "reconstructed_sha256": "462ab1676c976fff8f5035674e1bba10419e47494967e12685cdcb1c687b4779"
+      },
+      "slug": "secureDT_real_dataset_29_beijing_pm25",
+      "status": "PASS"
+    },
+    {
+      "detail": {
+        "original_data_rows": 2000,
+        "original_sha256": "ced3b6d042f35aaccd86149e35a8930f5b7e5cbb2226f2b2127538e452f94b08",
+        "reconstructed_data_rows": 2000,
+        "reconstructed_sha256": "3194084adafe635ce53410f7008a7a7cb87f35d99262cb1355fe10386ec947c0"
+      },
+      "errors": [],
+      "method": {
+        "original_data_rows": 2000,
+        "original_sha256": "ced3b6d042f35aaccd86149e35a8930f5b7e5cbb2226f2b2127538e452f94b08",
+        "reconstructed_data_rows": 2000,
+        "reconstructed_sha256": "3194084adafe635ce53410f7008a7a7cb87f35d99262cb1355fe10386ec947c0"
+      },
+      "slug": "secureDT_real_dataset_30_electricity_load",
+      "status": "PASS"
+    }
+  ],
+  "schema": "securedt.reconstruction_verification.v1"
+}

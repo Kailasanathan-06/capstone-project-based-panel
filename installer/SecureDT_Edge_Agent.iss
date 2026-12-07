@@ -3,7 +3,7 @@
 ; to Windows security settings. Config/logs live under
 ; %LOCALAPPDATA%\SecureDT\EdgeAgent (written by the agent on first run).
 #define MyAppName "SecureDT Edge Agent"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppExeName "SecureDT_Edge_Agent.exe"
 #define MyAppPublisher "SecureDT Project"
 
@@ -22,6 +22,11 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; Version must match mec_agent/version.py VERSION and installer/file_version_info.txt.
+; To sign the built installer, uncomment after setting SECUREDT_SIGNTOOL_CMD
+; (see scripts/sign_edge_agent.ps1). Never sign with a self-signed cert for
+; public distribution - Smart App Control requires a trusted-CA publisher.
+; SignTool=signtool
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

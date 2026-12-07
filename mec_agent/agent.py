@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MEC Agent - Autonomous Edge Computing Agent
+SecureDT Edge Agent - autonomous MEC/edge agent.
 
 This agent runs on MEC (Multi-access Edge Computing) nodes and:
 1. Prompts for the server network IP on every launch (mobile hotspot friendly)
@@ -13,20 +13,29 @@ This agent runs on MEC (Multi-access Edge Computing) nodes and:
 8. Handles network changes and reconnection with exponential backoff
 """
 
-import os
-import sys
-import json
-import time
-import socket
-import platform
-import threading
-import secrets
+import argparse
 import hashlib
+import json
 import logging
-from pathlib import Path
-from typing import Optional, Dict, Any
+import os
+import platform
+import socket
+import sys
+import threading
+import time
 from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Optional
 from urllib.parse import urlsplit, urlunsplit
+
+try:
+    from mec_agent.version import PRODUCT_NAME, VERSION
+except Exception:  # pragma: no cover - source/build fallback
+    try:
+        from version import PRODUCT_NAME, VERSION
+    except Exception:
+        PRODUCT_NAME = "SecureDT Edge Agent"
+        VERSION = "1.0.0"
 
 # Third-party imports
 try:
@@ -44,9 +53,22 @@ except ImportError:
     print("Error: requests library required")
     sys.exit(1)
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+def runtime_base_dir() -> Path:
+    """Directory containing the executable (frozen) or source project (dev)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def bundled_base_dir() -> Path:
+    """Read-only bundled resources (PyInstaller _MEIPASS) or source project."""
+    return Path(getattr(sys, "_MEIPASS", runtime_base_dir()))
+
+
+BASE_DIR = runtime_base_dir()
+for candidate in (BASE_DIR, bundled_base_dir()):
+    if str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
 
 try:
     from engine.image_processor import MedicalImageProcessor
@@ -59,7 +81,8 @@ except Exception:
 # Configuration
 # =============================================================================
 
-CONFIG_DIR = Path.home() / ".mec_agent"
+APPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+CONFIG_DIR = Path(os.environ.get("SECUREDT_AGENT_HOME") or (APPDATA / "SecureDT" / "EdgeAgent"))
 CONFIG_FILE = CONFIG_DIR / "config.json"
 LOG_FILE = CONFIG_DIR / "agent.log"
 
@@ -582,17 +605,19 @@ class MECAgent:
 # =============================================================================
 
 def print_banner():
-    print("""
+    print(f"""
 +=============================================================+
-|                    MEC AGENT v1.0.0                         |
+|              {PRODUCT_NAME:<43}|
 |      Multi-access Edge Computing Autonomous Agent           |
+|      Version: {VERSION:<46}|
 +=============================================================+
 """)
 
 def main():
     import argparse
     
-    parser = argparse.ArgumentParser(description="MEC Agent for Edge-Cloud Task Scheduling")
+    parser = argparse.ArgumentParser(description=f"{PRODUCT_NAME} for Edge-Cloud Task Scheduling")
+    parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {VERSION}")
     parser.add_argument("command", nargs="?", choices=["register", "run", "status"], default="run",
                         help="Command to execute")
     parser.add_argument("--server", "-s", help="Django server URL")

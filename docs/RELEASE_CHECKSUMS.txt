@@ -1,0 +1,4 @@
+SecureDT Edge Agent v1.0.0 — release checksums (generated 2026-12-07)
+Unsigned development build — Authenticode: NotSigned (see CODE_SIGNING.md)
+
+276D4229371E3591E7A2B8F71679B0E5B4E0EF014FD7B2536EA61AB01499A12B  SecureDT_Edge_Agent.exe (dist\ and release\, identical, 33058149 bytes)

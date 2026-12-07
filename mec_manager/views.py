@@ -69,11 +69,32 @@ class MECAgentViewSet(viewsets.ViewSet):
     authentication_classes = [SessionAuthentication, TokenAuthentication]
     permission_classes = [IsAuthenticated]
 
+    def _current_action(self):
+        # NOTE: self.action is still None here during real dispatch in this
+        # DRF version, so infer the action from the request path as well.
+        action = getattr(self, "action", None)
+        if action:
+            return action
+        path = getattr(getattr(self, "request", None), "path", "") or ""
+        for name in ("register", "heartbeat", "connected_mec", "ping_gateway"):
+            if path.rstrip("/").endswith(f"/api/mec/{name}"):
+                return name
+        return action
+
     def get_permissions(self):
-        # Registration, heartbeat, listing, and connected inspection are accessible
-        if getattr(self, "action", None) in ("register", "heartbeat", "list", "retrieve", "connected_mec", "ping_gateway"):
+        # registration, heartbeat, listing, and connected inspection are accessible
+        if self._current_action() in ("register", "heartbeat", "list", "retrieve", "connected_mec", "ping_gateway"):
             return [AllowAny()]
         return super().get_permissions()
+
+    def get_authenticators(self):
+        # The standalone Edge Agent has no browser session/CSRF cookie, and
+        # SessionAuthentication enforces CSRF on POST -- which made pairing
+        # registration impossible (403 "CSRF Failed"). Register/heartbeat use
+        # token auth only (credentials are verified in-body / by token).
+        if self._current_action() in ("register", "heartbeat"):
+            return [TokenAuthentication()]
+        return [auth() for auth in self.authentication_classes]
 
     def list(self, request):
         """Dynamically list every registered MEC device."""

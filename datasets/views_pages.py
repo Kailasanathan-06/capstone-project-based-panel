@@ -829,6 +829,8 @@ def download_edge_agent_exe(request):
     """Download the pre-compiled MEC Edge Agent Windows executable (.exe)."""
     base_dir = Path(settings.BASE_DIR)
     exe_candidates = [
+        base_dir / "dist" / "SecureDT_Edge_Agent.exe",
+        base_dir / "release" / "SecureDT_Edge_Agent.exe",
         base_dir / "release" / "MEC_Agent.exe",
         base_dir / "dist" / "MEC_Agent.exe",
     ]
@@ -839,13 +841,17 @@ def download_edge_agent_exe(request):
             resp["Content-Type"] = "application/vnd.microsoft.portable-executable"
             return resp
 
-    raise Http404("Edge Agent executable (MEC_Agent.exe) not found in release or dist.")
+    raise Http404("Edge Agent executable (SecureDT_Edge_Agent.exe) not found in dist or release.")
 
 
 def download_edge_agent_bundle(request):
     """Download a ZIP bundle containing the EXE, pre-configured BAT connector, and instructions."""
     base_dir = Path(settings.BASE_DIR)
-    exe_path = base_dir / "release" / "MEC_Agent.exe"
+    exe_path = base_dir / "dist" / "SecureDT_Edge_Agent.exe"
+    if not exe_path.exists():
+        exe_path = base_dir / "release" / "SecureDT_Edge_Agent.exe"
+    if not exe_path.exists():
+        exe_path = base_dir / "release" / "MEC_Agent.exe"
     if not exe_path.exists():
         exe_path = base_dir / "dist" / "MEC_Agent.exe"
 

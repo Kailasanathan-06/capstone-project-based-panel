@@ -94,6 +94,8 @@ export class WorkflowController {
       defense: null,
       graph: null,
       allocation: null,
+      sessionId: null,
+      sessionPollTimer: null,
       stage: 'upload',
       file: null,
       demo: false,
@@ -257,6 +259,12 @@ export class WorkflowController {
     this.on('dtw-confirm-allocation', 'click', function () { self.confirmAllocation(); });
     this.on('dtw-run-schedule', 'click', function () { self.runComparison(true); });
     this.on('dtw-run-transfer', 'click', function () { self.runTransfer(); });
+    ['dtw-live-search'].forEach(function (id) {
+      self.on(id, 'input', function () { self.renderLivePanel(self.state.allocation); });
+    });
+    ['dtw-live-tier', 'dtw-live-status', 'dtw-live-type'].forEach(function (id) {
+      self.on(id, 'change', function () { self.renderLivePanel(self.state.allocation); });
+    });
     this.on('dtw-run-attack', 'click', function () { self.runAttack(); });
     this.on('dtw-attack-target', 'change', function () {
       self.state.selectedTarget = this.value;
@@ -440,7 +448,10 @@ export class WorkflowController {
     this.state.collapsed.clear();
     this.state.graph = null;
     this.state.allocation = null;
+    this.state.sessionId = null;
+    this.stopSessionPolling();
     renderTierSummary(null);
+    this.renderLivePanel(null);
     this.scene.clearPackets();
     this.scene.select(null);
     var attackStatus = document.getElementById('dtw-attack-status');
@@ -518,29 +529,280 @@ export class WorkflowController {
 
   async loadAllocation() {
     var url = this.root && this.root.dataset ? this.root.dataset.allocationUrl : '';
-    if (!url || !this.state.uploadId) { this.state.allocation = null; renderTierSummary(null); return null; }
-    var query = 'upload_id=' + encodeURIComponent(this.state.uploadId);
-    if (this.state.reportId && this.state.reportId !== this.state.uploadId) {
-      query += '&report_id=' + encodeURIComponent(this.state.reportId);
+    if (!url || (!this.state.uploadId && !this.state.sessionId)) {
+      this.state.allocation = null; renderTierSummary(null); this.renderLivePanel(null); return null;
+    }
+    var query = '';
+    if (this.state.sessionId) {
+      query = 'session_id=' + encodeURIComponent(this.state.sessionId);
+    } else {
+      query = 'upload_id=' + encodeURIComponent(this.state.uploadId);
+      if (this.state.reportId && this.state.reportId !== this.state.uploadId) {
+        query += '&report_id=' + encodeURIComponent(this.state.reportId);
+      }
     }
     try {
       var data = await getJSON(url + '?' + query);
       this.state.allocation = data;
+      if (data && data.session && data.session.session_id) this.state.sessionId = data.session.session_id;
       renderTierSummary(data);
+      this.renderLivePanel(data);
+      this.startSessionPolling();
       return data;
     } catch (error) {
       this.state.allocation = null;
       renderTierSummary(null);
+      this.renderLivePanel(null);
       return null;
     }
   }
 
+  startSessionPolling() {
+    if (!this.state.sessionId || this.state.sessionPollTimer) return;
+    var self = this;
+    this.state.sessionPollTimer = window.setInterval(async function () {
+      if (document.hidden || self.state.demo) return;
+      await self.loadAllocation();
+      if (self.state.stage === 'storage' || self.state.stage === 'results') self.animateTierTransfers();
+    }, 5000);
+  }
+
+  stopSessionPolling() {
+    if (this.state.sessionPollTimer) {
+      window.clearInterval(this.state.sessionPollTimer);
+      this.state.sessionPollTimer = null;
+    }
+  }
+
+  renderLivePanel(payload) {
+    var info = document.getElementById('dtw-session-info');
+    var tbody = document.getElementById('dtw-live-tbody');
+    var treeBox = document.getElementById('dtw-live-tree');
+    var gaBox = document.getElementById('dtw-live-ga');
+    var summaryBox = document.getElementById('dtw-session-summary');
+    var updated = document.getElementById('dtw-live-updated');
+    var reportLink = document.getElementById('dtw-session-report-download');
+    if (!info || !tbody) return;
+    var session = payload && payload.session;
+    var dataset = payload && payload.dataset;
+    var rows = (payload && payload.live_transfers) || [];
+    if (!payload || !session) {
+      info.textContent = 'No upload session selected. Upload and process a dataset to start a live session.';
+      tbody.textContent = '';
+      var emptyRow = document.createElement('tr');
+      var emptyCell = document.createElement('td');
+      emptyCell.colSpan = 6;
+      emptyCell.textContent = 'No live sharing records for the selected session.';
+      emptyRow.appendChild(emptyCell);
+      tbody.appendChild(emptyRow);
+      if (treeBox) treeBox.textContent = 'No extracted files for the selected session.';
+      if (gaBox) gaBox.textContent = 'No scheduling decisions recorded for this session.';
+      if (summaryBox) summaryBox.textContent = 'Complete an upload session to generate its summary.';
+      if (updated) updated.textContent = 'Last updated: Unknown';
+      if (reportLink) reportLink.hidden = true;
+      ['dtw-live-local', 'dtw-live-mec', 'dtw-live-cloud'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = '';
+      });
+      return;
+    }
+    info.textContent = 'Session ' + display(session.session_id, 'Unknown') + ' · Dataset: ' +
+      display(dataset && dataset.dataset_name, session.dataset_name) + ' · ZIP: ' +
+      display(session.original_zip_name, 'Unknown') + ' · Mode: ' + display(session.execution_mode, 'Unknown') +
+      ' · Status: ' + display(session.status, 'Unknown') + ' · Stage: ' + display(session.current_stage, 'Unknown') +
+      ' · Started: ' + display(session.created_at, 'Unknown');
+
+    var typeSelect = document.getElementById('dtw-live-type');
+    if (typeSelect) {
+      var currentType = typeSelect.value;
+      var types = [];
+      rows.forEach(function (r) { if (r.format && types.indexOf(r.format) === -1) types.push(r.format); });
+      typeSelect.textContent = '';
+      var allOpt = document.createElement('option');
+      allOpt.value = '';
+      allOpt.textContent = 'All file types';
+      typeSelect.appendChild(allOpt);
+      types.sort().forEach(function (type) {
+        var opt = document.createElement('option');
+        opt.value = type;
+        opt.textContent = type;
+        typeSelect.appendChild(opt);
+      });
+      typeSelect.value = types.indexOf(currentType) !== -1 ? currentType : '';
+    }
+
+    var searchEl = document.getElementById('dtw-live-search');
+    var tierEl = document.getElementById('dtw-live-tier');
+    var statusEl = document.getElementById('dtw-live-status');
+    var search = searchEl ? String(searchEl.value || '').toLowerCase() : '';
+    var tierFilter = tierEl ? tierEl.value : '';
+    var statusFilter = statusEl ? statusEl.value : '';
+    var typeFilter = typeSelect ? typeSelect.value : '';
+    var filtered = rows.filter(function (r) {
+      if (search && (String(r.file_name || '') + ' ' + String(r.relative_path || '')).toLowerCase().indexOf(search) === -1) return false;
+      if (tierFilter && r.destination_resource_id !== tierFilter) return false;
+      if (statusFilter && r.status !== statusFilter) return false;
+      if (typeFilter && r.format !== typeFilter) return false;
+      return true;
+    });
+
+    tbody.textContent = '';
+    if (!filtered.length) {
+      var noRow = document.createElement('tr');
+      var noCell = document.createElement('td');
+      noCell.colSpan = 6;
+      noCell.textContent = rows.length ? 'No files match the current filters.' : 'No live sharing records for this session yet.';
+      noRow.appendChild(noCell);
+      tbody.appendChild(noRow);
+    }
+    filtered.forEach(function (r) {
+      var tr = document.createElement('tr');
+      [display(r.file_name, 'Unknown'), display(r.format, 'Unknown'),
+       display(r.source_resource_id, 'CENTRAL'), display(r.destination_resource_id, 'Unknown'),
+       formatBytes(r.size_bytes), display(r.status, 'Unknown') + (r.failure_reason ? ' — ' + r.failure_reason : '')
+      ].forEach(function (text) {
+        var td = document.createElement('td');
+        td.textContent = text;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    if (treeBox) {
+      treeBox.textContent = '';
+      var groups = {};
+      rows.forEach(function (r) {
+        var folder = String(r.relative_path || '').split('/').slice(0, -1).join('/') || 'ROOT';
+        if (!groups[folder]) groups[folder] = [];
+        groups[folder].push(r);
+      });
+      if (!rows.length) treeBox.textContent = 'No extracted files for this session.';
+      Object.keys(groups).sort().forEach(function (folder) {
+        var details = document.createElement('details');
+        details.open = true;
+        var summary = document.createElement('summary');
+        summary.textContent = folder + '/';
+        details.appendChild(summary);
+        groups[folder].forEach(function (r) {
+          var line = document.createElement('div');
+          line.className = 'dtw-live-tree-file';
+          line.textContent = display(r.file_name, 'Unknown') + ' — ' + display(r.format, 'Unknown') + ' · ' +
+            formatBytes(r.size_bytes) + ' · ' + display(r.relative_path, 'Unknown') + ' · ' +
+            display(r.partition_id, 'Unknown') + ' · ' + display(r.status, 'Unknown');
+          details.appendChild(line);
+        });
+        treeBox.appendChild(details);
+      });
+    }
+
+    var tiers = payload.tiers || {};
+    var tierBoxes = [
+      ['dtw-live-local', 'LOCAL_STORAGE', 'Local'],
+      ['dtw-live-mec', 'MEC_STORAGE', 'MEC'],
+      ['dtw-live-cloud', 'CLOUD_STORAGE', 'Cloud']
+    ];
+    tierBoxes.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (!el) return;
+      var tier = tiers[pair[1]] || {};
+      el.textContent = '';
+      var head = document.createElement('h4');
+      head.textContent = pair[2] + ' STORAGE — ' + display(tier.name, pair[1]) + ' (' + pair[1] + ')';
+      el.appendChild(head);
+      var meta = document.createElement('div');
+      meta.textContent = 'Type: ' + display(tier.storage_type, 'Unknown') +
+        (tier.is_emulator ? ' · EMULATOR (' + display(tier.provider, 'Unknown') + ')' : '') +
+        ' · Capacity: ' + (tier.capacity_bytes ? formatBytes(tier.capacity_bytes) : 'Unknown') +
+        ' · Used (dest): ' + (tier.used_bytes !== null && tier.used_bytes !== undefined ? formatBytes(tier.used_bytes) : 'Unknown') +
+        ' · Connection: ' + display(tier.connection_status, 'Unknown');
+      el.appendChild(meta);
+      var tierFiles = tier.files || [];
+      if (!tierFiles.length) {
+        var empty = document.createElement('div');
+        empty.textContent = 'NO DATA ALLOCATED';
+        el.appendChild(empty);
+      } else {
+        tierFiles.forEach(function (f) {
+          var line = document.createElement('div');
+          line.className = 'dtw-live-tier-file';
+          line.textContent = display(f.file_name, 'Unknown') + ' — ' + display(f.format, 'Unknown') + ' · ' +
+            formatBytes(f.size_bytes) + ' · ' + display(f.partition_id, 'Unknown') + ' · ' +
+            display(f.storage_key, 'Unknown') + ' · ' + display(f.status, 'Unknown');
+          el.appendChild(line);
+        });
+      }
+    });
+
+    if (gaBox) {
+      gaBox.textContent = '';
+      var decisions = (((payload.scheduling || {}).files) || []);
+      if (!decisions.length) {
+        gaBox.textContent = 'No scheduling decisions recorded for this session.';
+      } else {
+        decisions.slice(0, 20).forEach(function (d) {
+          var line = document.createElement('div');
+          line.className = 'dtw-live-ga-line';
+          line.textContent = display(d.file_name, 'Unknown') + ' [' + display(d.privacy_policy, 'Unknown') + '] eligible: ' +
+            ((d.candidate_resources || []).join(', ') || 'None') + ' → selected: ' + display(d.selected_destination, 'UNASSIGNED') +
+            ' (' + display(d.result, 'Unknown') + ')';
+          gaBox.appendChild(line);
+        });
+      }
+    }
+
+    if (summaryBox) {
+      var s = payload.summary || {};
+      summaryBox.textContent = 'Result: ' + display(s.processing_result, 'Unknown') +
+        ' · Extracted: ' + display(s.extracted_files, 0) +
+        ' · Assigned: ' + display(s.assigned_files, 0) +
+        ' · Stored: ' + display(s.stored_files, 0) +
+        ' · Verified: ' + display(s.verified_files, 0) +
+        ' · Failed: ' + display(s.failed_files, 0) +
+        ' · Blocked: ' + display(s.blocked_files, 0) +
+        ' · Pending: ' + display(s.pending_files, 0);
+    }
+    if (reportLink) {
+      var base = (this.root.dataset && this.root.dataset.sessionBase) || '/api/digital-twin/session/';
+      reportLink.href = base + encodeURIComponent(session.session_id) + '/report.csv';
+      reportLink.hidden = false;
+    }
+    if (updated) updated.textContent = 'Last updated: ' + display(payload.generated_at, 'Unknown');
+  }
+
   animateTierTransfers() {
     var allocation = this.state.allocation;
-    if (!allocation || !allocation.transfers) return;
+    if (!allocation) return;
     this.scene.clearPackets();
     var self = this;
-    allocation.transfers.slice(0, 8).forEach(function (transfer) {
+    var live = (allocation.live_transfers || []).filter(function (t) {
+      return t.destination_resource_id && t.destination_resource_id !== 'UNASSIGNED' &&
+        ['TRANSFERRING', 'STORED', 'VERIFIED', 'SCHEDULED'].indexOf(t.status) !== -1;
+    });
+    if (live.length) {
+      live.slice(0, 8).forEach(function (transfer) {
+        var color = transfer.status === 'VERIFIED' || transfer.status === 'STORED' ? 0x34d399 : 0xf59e0b;
+        self.scene.addPacket('CENTRAL', transfer.destination_resource_id, {
+          state: transfer.status,
+          color: color,
+          label: display(transfer.file_name, transfer.transfer_id),
+          detail: {
+            transfer_id: transfer.transfer_id,
+            label: transfer.file_name,
+            file_name: transfer.file_name,
+            source: transfer.source_resource_id,
+            destination: transfer.destination_resource_id,
+            state: transfer.status,
+            privacy_policy: transfer.privacy_policy,
+            partition_id: transfer.partition_id,
+            dataset_id: transfer.dataset_id,
+            started_at: transfer.started_at,
+            completed_at: transfer.completed_at
+          }
+        });
+      });
+      return;
+    }
+    (allocation.transfers || []).slice(0, 8).forEach(function (transfer) {
       if (!transfer.is_recorded && transfer.state !== 'COMPLETED') return;
       var dest = transfer.destination;
       if (!dest || dest === 'UNASSIGNED') return;

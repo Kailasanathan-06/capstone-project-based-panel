@@ -1,7 +1,7 @@
 {
   "application": "SecureDT Edge Agent",
   "filename": "SecureDT_Edge_Agent.exe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "SecureDT MEC/edge agent for registration, telemetry heartbeat, and authorized task execution.",
   "publisher_display_name": "SecureDT Project",
   "publisher_identity": "none - unsigned build; 'SecureDT Project' appears only in the version resource and is NOT a verified Authenticode publisher",
@@ -15,10 +15,10 @@
     "timestamp_present": false,
     "source": "Get-AuthenticodeSignature"
   },
-  "sha256": "8bca1a184a91ed1c36f8a4311cf88cba3cb1e8cb4562a34aae021b445147da62",
-  "file_size_bytes": 33061266,
-  "build_date": "2026-12-07T15:35:29.926455+00:00",
-  "manifest_generated_at": "2026-12-07T15:52:43.570733+00:00",
+  "sha256": "0d3fcbe059cf0526306bf7b3af7e20c1e8e7df85cf4ea527264f18fcd00b7d66",
+  "file_size_bytes": 33067509,
+  "build_date": "2026-12-08T01:00:31.575719+00:00",
+  "manifest_generated_at": "2026-12-08T01:02:56.683174+00:00",
   "pe_valid": true,
   "build_environment": {
     "python": "3.13.17",

@@ -695,3 +695,104 @@ class DatasetAccessLog(models.Model):
 
     def __str__(self):
         return f"{self.action} - {self.dataset_id or '-'} - {self.timestamp:%Y-%m-%d %H:%M}"
+
+
+class DashboardEpoch(models.Model):
+    """Clean-session marker for dashboard counts and history displays.
+
+    Resetting sets ``reset_at`` to now. Dashboard/history queries only count
+    records created at or after this timestamp, so the demonstration session
+    starts empty while users, resource registrations, audit records and the
+    actual stored dataset files are retained untouched on disk and in the
+    database. Deleting this row restores the full historical view.
+    """
+
+    key = models.CharField("Epoch Key", max_length=50, unique=True, default="clean_session")
+    reset_at = models.DateTimeField("Reset At", default=timezone.now)
+    updated_at = models.DateTimeField("Updated At", auto_now=True)
+
+    class Meta:
+        verbose_name = "Dashboard Clean-Session Epoch"
+        verbose_name_plural = "Dashboard Clean-Session Epochs"
+
+    def __str__(self):
+        return f"{self.key} @ {self.reset_at:%Y-%m-%d %H:%M:%S}"
+
+
+def get_dashboard_epoch():
+    """Return the clean-session start timestamp, or None if never reset."""
+    try:
+        epoch = DashboardEpoch.objects.filter(key="clean_session").first()
+    except Exception:
+        return None
+    return epoch.reset_at if epoch else None
+
+
+def reset_dashboard_epoch():
+    """Start a new clean demonstration session (records/files retained)."""
+    epoch, _created = DashboardEpoch.objects.update_or_create(
+        key="clean_session", defaults={"reset_at": timezone.now()}
+    )
+    return epoch
+
+
+def since_clean_session(queryset, field="created_at"):
+    """Scope a queryset to the current clean session when an epoch exists."""
+    epoch = get_dashboard_epoch()
+    if epoch is None:
+        return queryset
+    return queryset.filter(**{f"{field}__gte": epoch})
+
+
+class UploadSession(models.Model):
+    """One unique upload/processing session for a single dataset upload."""
+
+    STATUS_CHOICES = [
+        ("CREATED", "Created"),
+        ("PROCESSING", "Processing"),
+        ("COMPLETED", "Completed"),
+        ("PARTIAL", "Partially Completed"),
+        ("FAILED", "Failed"),
+    ]
+
+    session_id = models.CharField("Session ID", max_length=80, unique=True)
+    dataset_name = models.CharField("Dataset Name", max_length=300, blank=True)
+    original_zip_name = models.CharField("Original ZIP Name", max_length=255, blank=True)
+    execution_mode = models.CharField("Execution Mode", max_length=20, default="SIMULATION")
+    status = models.CharField("Status", max_length=20, choices=STATUS_CHOICES, default="PROCESSING")
+    current_stage = models.CharField("Current Stage", max_length=100, blank=True)
+    upload = models.ForeignKey(
+        DatasetUpload, null=True, blank=True, on_delete=models.SET_NULL, related_name="sessions"
+    )
+    managed_dataset = models.ForeignKey(
+        ManagedDataset, null=True, blank=True, on_delete=models.SET_NULL, related_name="sessions"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="upload_sessions"
+    )
+    created_at = models.DateTimeField("Created At", default=timezone.now)
+    updated_at = models.DateTimeField("Updated At", auto_now=True)
+    completed_at = models.DateTimeField("Completed At", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Upload Session"
+        verbose_name_plural = "Upload Sessions"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.session_id} - {self.dataset_name} [{self.status}]"
+
+    def to_dict(self):
+        return {
+            "session_id": self.session_id,
+            "dataset_name": self.dataset_name or "Unknown",
+            "original_zip_name": self.original_zip_name or "Unknown",
+            "execution_mode": self.execution_mode,
+            "status": self.status,
+            "current_stage": self.current_stage or "Unknown",
+            "upload_id": self.upload.upload_id if self.upload_id else None,
+            "managed_dataset_id": self.managed_dataset.dataset_id if self.managed_dataset_id else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }

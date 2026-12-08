@@ -1467,7 +1467,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
             },
         })
 
-    def allocation_details(self, request):
+    def _allocation_payload(self, request):
         """Read-only, dataset-scoped three-tier allocation for the Digital Twin.
 
         Files are grouped by the destination recorded in the backend
@@ -1527,11 +1527,20 @@ class DigitalTwinViewSet(viewsets.ViewSet):
         except Exception:
             pass
 
+        session_obj = None
+        _session_id_param = str(request.query_params.get("session_id") or "").strip()
+        if _session_id_param:
+            from datasets.models import UploadSession as _UploadSession
+
+            session_obj = _UploadSession.objects.filter(session_id=_session_id_param).first()
         upload_id = str(
             request.query_params.get("upload_id")
             or request.query_params.get("dataset_id")
             or ""
         ).strip()
+        if session_obj is not None:
+            if session_obj.upload_id and not upload_id:
+                upload_id = session_obj.upload.upload_id
         report_id = str(request.query_params.get("report_id") or "").strip()
         upload = None
         report = None
@@ -1557,6 +1566,12 @@ class DigitalTwinViewSet(viewsets.ViewSet):
         if managed is None and report is None and report_id:
             candidate = ManagedDataset.objects.filter(dataset_id=report_id).first()
             if candidate is not None and request.user.is_authenticated and (
+                request.user.is_staff or candidate.owner_id == request.user.id
+            ):
+                managed = candidate
+        if managed is None and session_obj is not None and session_obj.managed_dataset_id:
+            candidate = session_obj.managed_dataset
+            if request.user.is_authenticated and (
                 request.user.is_staff or candidate.owner_id == request.user.id
             ):
                 managed = candidate
@@ -1674,6 +1689,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
                     "placed_at": placed_at,
                     "transfer_id": rec.transfer_id if rec else None,
                     "transfer_status": rec.status if rec else None,
+                    "failure_reason": (chosen.validation_detail if chosen is not None and status in ("FAILED", "BLOCKED", "MISSING") else "") or "",
                 }
                 files.append(entry)
                 allowed = {
@@ -1738,6 +1754,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
                             "mec_eligible": item.get("mec_eligible"),
                             "cloud_eligible": item.get("cloud_eligible"),
                             "decision_rationale": item.get("decision_rationale") or "",
+                            "error_message": item.get("error_message") or "",
                         }
                     )
             else:
@@ -1756,6 +1773,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
                             "mec_eligible": item.mec_eligible,
                             "cloud_eligible": item.cloud_eligible,
                             "decision_rationale": item.decision_rationale or "",
+                            "error_message": item.error_message or "",
                         }
                     )
             dataset_payload = {
@@ -1820,6 +1838,7 @@ class DigitalTwinViewSet(viewsets.ViewSet):
                     "placed_at": _iso(report.created_at) if report and status == "STORED" else None,
                     "transfer_id": f"{(report.report_id if report else upload.upload_id)}-FILE-{index:03d}",
                     "transfer_status": state_map.get(row["status"], "PROPOSED"),
+                    "failure_reason": row.get("error_message") or "",
                 }
                 files.append(entry)
                 candidates = []
@@ -1987,27 +2006,186 @@ class DigitalTwinViewSet(viewsets.ViewSet):
             decisions = []
 
         unassigned = [f for f in files if f["destination_id"] == "UNASSIGNED"]
-        return Response(
-            {
-                "mode": "live",
-                "generated_at": _iso(generated_at),
-                "dataset": dataset_payload,
-                "tiers": tiers,
-                "mec_devices": mec_devices,
-                "files": files,
-                "unassigned_files": unassigned,
-                "transfers": transfers,
-                "scheduling": {
-                    "files": scheduling_files,
-                    "decisions": decisions,
-                    "decision_source": "Recorded placement / inventory scheduling records",
-                },
-                "capabilities": {
-                    "encryption_confirmed": False,
-                    "transfer_progress_available": False,
-                },
+
+        if session_obj is None:
+            try:
+                from datasets.models import UploadSession as _UploadSession2
+
+                if upload is not None:
+                    session_obj = _UploadSession2.objects.filter(upload=upload).first()
+                elif managed is not None:
+                    session_obj = _UploadSession2.objects.filter(managed_dataset=managed).first()
+            except Exception:
+                session_obj = None
+
+        def _live_status(f):
+            ts = f.get("transfer_status")
+            st = f.get("status")
+            integ = f.get("integrity_status")
+            if ts == "COMPLETED":
+                return "VERIFIED" if integ == "VERIFIED" else "STORED"
+            if ts == "FAILED":
+                return "FAILED"
+            if ts == "PENDING":
+                return "QUEUED"
+            if ts in ("COPYING", "TRANSFERRING"):
+                return "TRANSFERRING"
+            if st == "STORED":
+                return "VERIFIED" if integ == "VERIFIED" else "STORED"
+            if st == "FAILED":
+                return "FAILED"
+            if st == "BLOCKED":
+                return "BLOCKED"
+            return "SCHEDULED"
+
+        session_id_value = session_obj.session_id if session_obj else None
+        live_transfers = []
+        for _f in files:
+            live_transfers.append(
+                {
+                    "transfer_id": _f.get("transfer_id") or "Unknown",
+                    "session_id": session_id_value,
+                    "dataset_id": dataset_payload.get("dataset_id") if dataset_payload else None,
+                    "file_name": _f.get("file_name"),
+                    "relative_path": _f.get("relative_path"),
+                    "format": _f.get("format"),
+                    "category": _f.get("category"),
+                    "size_bytes": _f.get("size_bytes"),
+                    "source_resource_id": "CENTRAL",
+                    "source_tier": "CENTRAL_SERVER",
+                    "destination_resource_id": _f.get("destination_id"),
+                    "destination_tier": _f.get("destination_id"),
+                    "destination_type": _f.get("destination_type"),
+                    "partition_id": _f.get("partition_id"),
+                    "privacy_policy": _f.get("privacy_policy"),
+                    "status": _live_status(_f),
+                    "placement_status": _f.get("placement_status"),
+                    "integrity_status": _f.get("integrity_status"),
+                    "storage_key": _f.get("storage_key"),
+                    "started_at": None,
+                    "completed_at": _f.get("placed_at"),
+                    "failure_reason": _f.get("failure_reason") or "",
+                }
+            )
+        _stored = sum(1 for x in live_transfers if x["status"] in ("STORED", "VERIFIED"))
+        _verified = sum(1 for x in live_transfers if x["status"] == "VERIFIED")
+        _failed = sum(1 for x in live_transfers if x["status"] == "FAILED")
+        _blocked = sum(1 for x in live_transfers if x["status"] == "BLOCKED")
+        _pending = sum(1 for x in live_transfers if x["status"] in ("QUEUED", "SCHEDULED", "TRANSFERRING", "VALIDATING"))
+        _is_simulation = bool(dataset_payload and dataset_payload.get("execution_mode") == "SIMULATION")
+        if dataset_payload is None:
+            _result = "NO DATASET SELECTED"
+        elif _is_simulation:
+            _result = "SCHEDULED (SIMULATION - NO FILES STORED)"
+        elif _failed and not _stored:
+            _result = "FAILED"
+        elif _failed or _blocked:
+            _result = "PARTIAL"
+        elif _verified and _pending == 0 and files:
+            _result = "COMPLETED"
+        elif _stored:
+            _result = "PARTIAL"
+        else:
+            _result = "PROCESSING"
+        per_tier_summary = {}
+        for _dest_id, _tier in tiers.items():
+            _tf = _tier.get("files") or []
+            per_tier_summary[_dest_id] = {
+                "name": _tier.get("name"),
+                "storage_type": _tier.get("storage_type"),
+                "is_emulator": _tier.get("is_emulator"),
+                "assigned_files": len(_tf),
+                "stored_files": sum(1 for x in _tf if x.get("status") == "STORED"),
+                "dataset_bytes": _tier.get("dataset_bytes"),
+                "result": "NO DATA ALLOCATED" if not _tf else "FILES RECORDED",
             }
-        )
+        summary = {
+            "processing_result": _result,
+            "extracted_files": len(files),
+            "assigned_files": sum(1 for x in live_transfers if x["destination_resource_id"] != "UNASSIGNED"),
+            "stored_files": _stored,
+            "verified_files": _verified,
+            "failed_files": _failed,
+            "blocked_files": _blocked,
+            "pending_files": _pending,
+            "per_tier": per_tier_summary,
+        }
+
+        return {
+            "mode": "live",
+            "generated_at": _iso(generated_at),
+            "session": session_obj.to_dict() if session_obj else None,
+            "dataset": dataset_payload,
+            "tiers": tiers,
+            "mec_devices": mec_devices,
+            "files": files,
+            "live_transfers": live_transfers,
+            "summary": summary,
+            "unassigned_files": unassigned,
+            "transfers": transfers,
+            "scheduling": {
+                "files": scheduling_files,
+                "decisions": decisions,
+                "decision_source": "Recorded placement / inventory scheduling records",
+            },
+            "capabilities": {
+                "encryption_confirmed": False,
+                "transfer_progress_available": False,
+            },
+        }
+
+    def allocation_details(self, request):
+        return Response(self._allocation_payload(request))
+
+    def _with_session_param(self, request, session_id):
+        if session_id:
+            try:
+                params = request._request.GET.copy()
+                params["session_id"] = session_id
+                request._request.GET = params
+            except Exception:
+                pass
+        return request
+
+    def session_live(self, request, session_id=None):
+        return Response(self._allocation_payload(self._with_session_param(request, session_id)))
+
+    def session_report_csv(self, request, session_id=None):
+        payload = self._allocation_payload(self._with_session_param(request, session_id))
+        output = io.StringIO()
+        writer = csv.writer(output)
+        session = payload.get("session") or {}
+        summary = payload.get("summary") or {}
+        writer.writerow(["SecureDT Upload Session Report"])
+        writer.writerow(["Session ID", session.get("session_id") or session_id or "Unknown"])
+        writer.writerow(["Dataset", (payload.get("dataset") or {}).get("dataset_name") or "Unknown"])
+        writer.writerow(["Original ZIP", session.get("original_zip_name") or "Unknown"])
+        writer.writerow(["Execution Mode", session.get("execution_mode") or "Unknown"])
+        writer.writerow(["Processing Result", summary.get("processing_result") or "Unknown"])
+        writer.writerow(["Extracted Files", summary.get("extracted_files", 0)])
+        writer.writerow(["Assigned Files", summary.get("assigned_files", 0)])
+        writer.writerow(["Stored Files", summary.get("stored_files", 0)])
+        writer.writerow(["Verified Files", summary.get("verified_files", 0)])
+        writer.writerow(["Failed Files", summary.get("failed_files", 0)])
+        writer.writerow([])
+        writer.writerow([
+            "Transfer ID", "Session ID", "Dataset ID", "Filename", "Relative Path", "File Type",
+            "Size (bytes)", "Source", "Destination Resource", "Destination Tier", "Partition ID",
+            "Privacy Policy", "Status", "Integrity", "Storage Key", "Completed At", "Failure Reason",
+        ])
+        for row in payload.get("live_transfers") or []:
+            writer.writerow([
+                row.get("transfer_id") or "", row.get("session_id") or "", row.get("dataset_id") or "",
+                row.get("file_name") or "", row.get("relative_path") or "", row.get("format") or "",
+                row.get("size_bytes") or 0, row.get("source_resource_id") or "",
+                row.get("destination_resource_id") or "", row.get("destination_tier") or "",
+                row.get("partition_id") or "", row.get("privacy_policy") or "", row.get("status") or "",
+                row.get("integrity_status") or "", row.get("storage_key") or "",
+                row.get("completed_at") or "", row.get("failure_reason") or "",
+            ])
+        response = HttpResponse(output.getvalue(), content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="{session_id or "session"}-report.csv"'
+        return response
 
     def _generate_benchmark_tasks(self, count=12, seed=42):
         """Generate deterministic medical-image benchmark workload using MedMNIST PneumoniaMNIST samples."""

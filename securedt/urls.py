@@ -36,6 +36,7 @@ urlpatterns = [
 
     # Core Application APIs
     path('api/app/dashboard-stats/', page_views.dashboard_api, name='api_dashboard_stats'),
+    path('api/app/dashboard-reset/', page_views.dashboard_reset_api, name='api_dashboard_reset'),
     path('api/app/upload-zip/', page_views.upload_dataset_api, name='api_upload_dataset'),
     path('api/app/upload-demo-zip/', page_views.upload_demo_zip_api, name='api_upload_demo_zip'),
     path('api/app/dataset-workflow-datasets/', page_views.dataset_workflow_datasets_api, name='api_dataset_workflow_datasets'),

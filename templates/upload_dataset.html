@@ -348,7 +348,7 @@
         document.getElementById('pipeline-status-badge').textContent = 'Completed';
         document.getElementById('pipeline-status-badge').className = 'badge badge-green';
         document.getElementById('result-title').textContent = `Analysis Completed: ${data.report_id}`;
-        document.getElementById('result-desc').textContent = `Processed ${data.inventory.length} files. Recommended allocations computed.`;
+        document.getElementById('result-desc').textContent = `Processed ${data.inventory.length} files. Recommended allocations computed.` + (data.session_id ? ` Upload Session: ${data.session_id}` : '');
         updateResultMetrics(data.summary, elapsedMs);
         document.getElementById('result-report-link').href = `/reports/${data.report_id}/`;
         document.getElementById('upload-result-banner').style.display = 'block';
@@ -415,7 +415,7 @@
           document.getElementById('pipeline-status-badge').textContent = 'Completed';
           document.getElementById('pipeline-status-badge').className = 'badge badge-green';
           document.getElementById('result-title').textContent = `Scenario Completed: ${data.report_id}`;
-          document.getElementById('result-desc').textContent = `Scenario '${pkg}' processed successfully. Full persistent report generated.`;
+          document.getElementById('result-desc').textContent = `Scenario '${pkg}' processed successfully. Full persistent report generated.` + (data.session_id ? ` Upload Session: ${data.session_id}` : '');
           updateResultMetrics(data.summary, elapsedMs);
           document.getElementById('result-report-link').href = `/reports/${data.report_id}/`;
           document.getElementById('upload-result-banner').style.display = 'block';

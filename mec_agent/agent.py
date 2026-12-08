@@ -11,6 +11,9 @@ This agent runs on MEC (Multi-access Edge Computing) nodes and:
 6. Receives and executes authorized tasks
 7. Returns results through the Django API
 8. Handles network changes and reconnection with exponential backoff
+9. Stores every received/executed task's data locally (input copy, task and
+   result records) under the agent home `data/` folder, browsable with the
+   `data` and `view-data` commands
 9. Once connected, closes the CMD window and keeps running detached in the
    background (log file only). Stop it with `stop`; use --foreground to stay
    in the CMD window instead.
@@ -22,6 +25,7 @@ import json
 import logging
 import os
 import platform
+import shutil
 import signal
 import socket
 import subprocess
@@ -91,6 +95,8 @@ CONFIG_DIR = Path(os.environ.get("SECUREDT_AGENT_HOME") or (APPDATA / "SecureDT"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 LOG_FILE = CONFIG_DIR / "agent.log"
 PID_FILE = CONFIG_DIR / "agent.pid"
+DATA_DIR = CONFIG_DIR / "data"
+DATA_INDEX_FILE = DATA_DIR / "index.json"
 
 # Default configuration
 DEFAULT_CONFIG = {
@@ -107,6 +113,89 @@ DEFAULT_CONFIG = {
     "max_retry_delay": 300,
     "verify_ssl": True,
 }
+
+
+def _safe_task_id(task_id) -> str:
+    """Filesystem-safe folder name for a task id."""
+    text = "".join(c if c.isalnum() or c in ("-", "_") else "-" for c in str(task_id or "unknown"))
+    return text.strip("-") or "unknown"
+
+
+def _load_data_index():
+    try:
+        data = json.loads(DATA_INDEX_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def store_task_data(task, result):
+    """Persist one executed task locally: input copy, task.json, result.json.
+
+    Files are copied actually-read bytes only; nothing is fabricated when an
+    input/output path does not exist. Returns the stored folder path or None.
+    Storage failures never break task execution.
+    """
+    try:
+        task_id = (result or {}).get("task_id") or (task or {}).get("task_id") or "unknown"
+        folder = DATA_DIR / _safe_task_id(task_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        stored_files = []
+        for label, raw_path in (
+            ("input", (task or {}).get("image_path")),
+            ("output", (result or {}).get("output_path") or (result or {}).get("result_location")),
+        ):
+            if raw_path and os.path.exists(str(raw_path)) and os.path.isfile(str(raw_path)):
+                try:
+                    dest_name = f"{label}_{Path(str(raw_path)).name}"
+                    shutil.copy2(str(raw_path), folder / dest_name)
+                    stored_files.append(dest_name)
+                except Exception as exc:
+                    logger.warning("Could not store %s file for task %s: %s", label, task_id, exc)
+        (folder / "task.json").write_text(json.dumps(task or {}, indent=2, default=str), encoding="utf-8")
+        (folder / "result.json").write_text(json.dumps(result or {}, indent=2, default=str), encoding="utf-8")
+        for name in ("task.json", "result.json"):
+            if name not in stored_files:
+                stored_files.append(name)
+        index = [e for e in _load_data_index() if e.get("task_id") != str(task_id)]
+        index.append({
+            "task_id": str(task_id),
+            "status": (result or {}).get("status", "UNKNOWN"),
+            "stored_at": datetime.now().isoformat(timespec="seconds"),
+            "folder": str(folder),
+            "files": [
+                {"name": name, "size_bytes": (folder / name).stat().st_size if (folder / name).exists() else 0}
+                for name in stored_files
+            ],
+        })
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        DATA_INDEX_FILE.write_text(json.dumps(index, indent=2), encoding="utf-8")
+        logger.info("Stored task %s locally in %s", task_id, folder)
+        return str(folder)
+    except Exception as exc:
+        logger.warning("Local task storage failed: %s", exc)
+        return None
+
+
+def list_stored_data():
+    """Scan the local data store (actual files on disk, not just the index)."""
+    entries = []
+    if not DATA_DIR.exists():
+        return entries
+    index = {str(e.get("task_id")): e for e in _load_data_index()}
+    for folder in sorted(DATA_DIR.iterdir()):
+        if not folder.is_dir():
+            continue
+        files = [
+            {"name": child.name, "size_bytes": child.stat().st_size}
+            for child in sorted(folder.iterdir()) if child.is_file()
+        ]
+        entry = dict(index.get(folder.name, {}))
+        entry.setdefault("task_id", folder.name)
+        entry["folder"] = str(folder)
+        entry["files"] = files
+        entries.append(entry)
+    return entries
 
 
 def normalize_server_url(value: str) -> str:
@@ -632,15 +721,18 @@ class TaskExecutor:
                 }
             
             logger.info(f"Task {task_id} completed in {result['execution_time']:.4f}s")
+            store_task_data(task, result)
             return result
             
         except Exception as e:
             logger.error(f"Task {task_id} failed: {e}")
-            return {
+            failure = {
                 "task_id": task_id,
                 "status": "FAILED",
                 "error": str(e),
             }
+            store_task_data(task, failure)
+            return failure
         finally:
             self.current_task = None
 
@@ -803,11 +895,12 @@ def main():
     
     parser = argparse.ArgumentParser(description=f"{PRODUCT_NAME} for Edge-Cloud Task Scheduling")
     parser.add_argument("--version", action="version", version=f"{PRODUCT_NAME} {VERSION}")
-    parser.add_argument("command", nargs="?", choices=["register", "run", "status", "stop"], default="run",
+    parser.add_argument("command", nargs="?", choices=["register", "run", "status", "stop", "data", "view-data"], default="run",
                         help="Command to execute")
     parser.add_argument("--server", "-s", help="Django server URL")
     parser.add_argument("--pairing-code", "-p", help="Registration pairing code")
     parser.add_argument("--name", "-n", help="System name for registration")
+    parser.add_argument("--task-id", help="Task ID for the view-data command")
     parser.add_argument("--background", action="store_true",
                         help="Internal: run detached in background with no CMD window")
     parser.add_argument("--foreground", action="store_true",
@@ -892,6 +985,41 @@ def main():
 
     elif args.command == "stop":
         stop_background_agent()
+
+    elif args.command == "data":
+        entries = list_stored_data()
+        print(f"Local data store: {DATA_DIR}")
+        if not entries:
+            print("No stored task data yet. Data is stored here after the agent receives and executes tasks.")
+        for entry in entries:
+            print(f"\nTask {entry.get('task_id')} [{entry.get('status', 'UNKNOWN')}] stored {entry.get('stored_at', 'unknown')}")
+            for f in entry.get("files") or []:
+                print(f"  {f.get('name')} ({f.get('size_bytes', 0)} bytes)")
+        print(f"\nUse `view-data --task-id <id>` to view one task's stored records.")
+
+    elif args.command == "view-data":
+        entries = list_stored_data()
+        if not args.task_id:
+            print("Available stored tasks:")
+            for entry in entries:
+                print(f"  {entry.get('task_id')} [{entry.get('status', 'UNKNOWN')}]")
+            if not entries:
+                print("  (none stored yet)")
+            raise SystemExit(0 if entries else 1)
+        folder = DATA_DIR / _safe_task_id(args.task_id)
+        if not folder.exists():
+            print(f"No stored data for task '{args.task_id}'.")
+            if entries:
+                print("Available stored tasks: " + ", ".join(str(e.get('task_id')) for e in entries))
+            sys.exit(1)
+        print(f"Stored data for task {args.task_id} in {folder}:")
+        for name in ("task.json", "result.json"):
+            path = folder / name
+            print(f"\n--- {name} ---")
+            print(path.read_text(encoding="utf-8") if path.exists() else "(missing)")
+        others = [c.name for c in sorted(folder.iterdir()) if c.is_file() and c.name not in ("task.json", "result.json")]
+        if others:
+            print("\nStored files: " + ", ".join(others))
 
 
 if __name__ == "__main__":

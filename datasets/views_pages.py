@@ -38,6 +38,9 @@ from datasets.models import (
     DatasetInventoryItem,
     DatasetAnalysisReport,
     ManagedDataset,
+    get_dashboard_epoch,
+    reset_dashboard_epoch,
+    since_clean_session,
 )
 from tasks.models import Task
 from mec_manager.models import MECAgent, Heartbeat, PairingCode
@@ -59,17 +62,20 @@ from engine.dataset_analysis_service import (
 # =============================================================================
 def get_real_dashboard_metrics():
     destinations = ensure_storage_destinations_initialized()
-    total_uploads = DatasetUpload.objects.count()
-    datasets_analyzed = DatasetUpload.objects.filter(status="COMPLETED").count()
-    total_datasets = Dataset.objects.count()
-    total_inventory_items = DatasetInventoryItem.objects.count()
-    analyzed_reports = DatasetAnalysisReport.objects.count()
+    epoch = get_dashboard_epoch()
+    uploads_qs = since_clean_session(DatasetUpload.objects.all(), "uploaded_at")
+    tasks_qs = since_clean_session(Task.objects.all(), "created_at")
+    total_uploads = uploads_qs.count()
+    datasets_analyzed = uploads_qs.filter(status="COMPLETED").count()
+    total_datasets = since_clean_session(Dataset.objects.all(), "created_at").count()
+    total_inventory_items = since_clean_session(DatasetInventoryItem.objects.all(), "upload__uploaded_at").count()
+    analyzed_reports = since_clean_session(DatasetAnalysisReport.objects.all(), "created_at").count()
 
-    tasks_completed = Task.objects.filter(status__in=["COMPLETED", "SUCCEEDED"]).count()
-    tasks_failed = Task.objects.filter(status__in=["FAILED", "TIMED_OUT", "BLOCKED", "REJECTED"]).count()
-    tasks_pending = Task.objects.filter(status__in=["PENDING", "QUEUED", "RUNNING", "SCHEDULED"]).count()
+    tasks_completed = tasks_qs.filter(status__in=["COMPLETED", "SUCCEEDED"]).count()
+    tasks_failed = tasks_qs.filter(status__in=["FAILED", "TIMED_OUT", "BLOCKED", "REJECTED"]).count()
+    tasks_pending = tasks_qs.filter(status__in=["PENDING", "QUEUED", "RUNNING", "SCHEDULED"]).count()
 
-    latest_upload = DatasetUpload.objects.order_by("-uploaded_at").first()
+    latest_upload = uploads_qs.order_by("-uploaded_at").first()
     if latest_upload:
         latest_upload.file_size_formatted = format_bytes(latest_upload.file_size)
         assigned_dests = list(
@@ -87,9 +93,9 @@ def get_real_dashboard_metrics():
         else:
             latest_upload.validation_display = latest_upload.status
 
-    latest_allocation = DatasetInventoryItem.objects.order_by("-id").first()
-    recent_audits = SecurityAuditEvent.objects.order_by("-timestamp")[:6]
-    recent_tasks = list(Task.objects.order_by("-created_at")[:8])
+    latest_allocation = since_clean_session(DatasetInventoryItem.objects.all(), "upload__uploaded_at").order_by("-id").first()
+    recent_audits = list(since_clean_session(SecurityAuditEvent.objects.all(), "timestamp").order_by("-timestamp")[:6])
+    recent_tasks = list(tasks_qs.order_by("-created_at")[:8])
 
     for t in recent_tasks:
         if t.assigned_node:
@@ -127,8 +133,8 @@ def get_real_dashboard_metrics():
         cap = max(0, dest.capacity_bytes)
         used = min(cap, max(0, dest.used_bytes))
         free_b = max(0, cap - used)
-        assigned_items_count = DatasetInventoryItem.objects.filter(selected_destination=dest_id).count()
-        assigned_replicas_count = DatasetStorageReplica.objects.filter(storage_destination=dest).count()
+        assigned_items_count = since_clean_session(DatasetInventoryItem.objects.all(), "upload__uploaded_at").filter(selected_destination=dest_id).count()
+        assigned_replicas_count = since_clean_session(DatasetStorageReplica.objects.all(), "created_at").filter(storage_destination=dest).count()
 
         is_online = True
         status_label = "ONLINE"
@@ -257,11 +263,38 @@ def dashboard_api(request):
     })
 
 
+@api_view(["POST"])
+@authentication_classes([SessionAuthentication, TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def dashboard_reset_api(request):
+    """Start a clean demonstration session (staff only).
+
+    Sets the clean-session epoch to now so dashboard counts and history
+    displays start empty. No users, files, configuration, resource
+    registrations or audit records are deleted.
+    """
+    if not (request.user.is_staff or request.user.is_superuser):
+        return JsonResponse({"success": False, "error": "Staff permission required."}, status=403)
+    epoch = reset_dashboard_epoch()
+    data = get_real_dashboard_metrics()
+    return JsonResponse({
+        "success": True,
+        "reset_at": epoch.reset_at.isoformat(),
+        "total_uploads": data["total_uploads"],
+        "datasets_analyzed": data["datasets_analyzed"],
+        "analyzed_reports": data["analyzed_reports"],
+        "tasks_completed": data["tasks_completed"],
+        "tasks_failed": data["tasks_failed"],
+        "tasks_pending": data["tasks_pending"],
+        "note": "Clean session started. Existing records and stored files were retained; counts now include only new-session activity.",
+    })
+
+
 # =============================================================================
 # Page B: Upload Dataset
 # =============================================================================
 def upload_dataset_view(request):
-    recent_uploads = DatasetUpload.objects.order_by("-uploaded_at")[:5]
+    recent_uploads = since_clean_session(DatasetUpload.objects.all(), "uploaded_at").order_by("-uploaded_at")[:5]
     return render(request, "upload_dataset.html", {
         "active_page": "upload",
         "page_title": "Manual ZIP Dataset Upload & Analysis",
@@ -515,7 +548,7 @@ def digital_twin_api(request):
 # =============================================================================
 def storage_allocation_view(request):
     destinations = ensure_storage_destinations_initialized()
-    items = DatasetInventoryItem.objects.select_related("upload").order_by("-id")
+    items = since_clean_session(DatasetInventoryItem.objects.select_related("upload"), "upload__uploaded_at").order_by("-id")
 
     # Destination summary breakdown
     local_cnt = DatasetInventoryItem.objects.filter(selected_destination="LOCAL_STORAGE").count()
@@ -549,7 +582,7 @@ def storage_allocation_view(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def storage_allocation_api(request):
-    items = DatasetInventoryItem.objects.select_related("upload").order_by("-id")
+    items = since_clean_session(DatasetInventoryItem.objects.select_related("upload"), "upload__uploaded_at").order_by("-id")
     data = []
     for i in items:
         data.append({
@@ -578,7 +611,7 @@ def storage_allocation_api(request):
 # Page E: Dataset Reports
 # =============================================================================
 def dataset_reports_view(request):
-    reports = DatasetAnalysisReport.objects.select_related("upload").order_by("-created_at")
+    reports = since_clean_session(DatasetAnalysisReport.objects.select_related("upload"), "created_at").order_by("-created_at")
     return render(request, "dataset_reports.html", {
         "active_page": "reports",
         "page_title": "Dataset Storage & Analysis Reports",
@@ -589,7 +622,7 @@ def dataset_reports_view(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def dataset_reports_api(request):
-    reports = DatasetAnalysisReport.objects.select_related("upload").order_by("-created_at")
+    reports = since_clean_session(DatasetAnalysisReport.objects.select_related("upload"), "created_at").order_by("-created_at")
     data = []
     for r in reports:
         data.append({
@@ -670,11 +703,11 @@ def report_download_csv_view(request, report_id):
 # Page G: Task History
 # =============================================================================
 def task_history_view(request):
-    tasks = Task.objects.all().order_by("-created_at")
+    tasks = since_clean_session(Task.objects.all(), "created_at").order_by("-created_at")
     total_count = tasks.count()
-    completed_count = Task.objects.filter(status__in=["COMPLETED", "SUCCEEDED"]).count()
-    failed_count = Task.objects.filter(status__in=["FAILED", "TIMED_OUT", "BLOCKED", "REJECTED"]).count()
-    running_count = Task.objects.filter(status__in=["RUNNING", "QUEUED", "PENDING"]).count()
+    completed_count = tasks.filter(status__in=["COMPLETED", "SUCCEEDED"]).count()
+    failed_count = tasks.filter(status__in=["FAILED", "TIMED_OUT", "BLOCKED", "REJECTED"]).count()
+    running_count = tasks.filter(status__in=["RUNNING", "QUEUED", "PENDING"]).count()
 
     context = {
         "active_page": "tasks",
@@ -691,7 +724,7 @@ def task_history_view(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def task_history_api(request):
-    tasks = Task.objects.all().order_by("-created_at")[:100]
+    tasks = since_clean_session(Task.objects.all(), "created_at").order_by("-created_at")[:100]
     data = []
     for t in tasks:
         dur = t.execution_time
@@ -1668,7 +1701,7 @@ def _managed_inspection(dataset):
 @permission_classes([IsAuthenticated])
 def dataset_workflow_datasets_api(request):
     datasets = []
-    for upload in DatasetUpload.objects.select_related("report").order_by("-uploaded_at"):
+    for upload in since_clean_session(DatasetUpload.objects.select_related("report"), "uploaded_at").order_by("-uploaded_at"):
         report = getattr(upload, "report", None)
         inventory = []
         if report:
@@ -1703,7 +1736,7 @@ def dataset_workflow_datasets_api(request):
             "uploaded_at": upload.uploaded_at.isoformat() if upload.uploaded_at else None,
             "report_available": bool(report),
         })
-    managed = ManagedDataset.objects.select_related("library_entry").prefetch_related("placements__destination")
+    managed = since_clean_session(ManagedDataset.objects.select_related("library_entry").prefetch_related("placements__destination"), "created_at")
     if not (request.user.is_staff or request.user.is_superuser):
         managed = managed.filter(owner=request.user)
     for dataset in managed.order_by("-created_at"):

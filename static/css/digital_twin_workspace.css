@@ -686,3 +686,16 @@ body[data-page="digital_twin"] .app-container { min-height: 100vh; }
 .dtw-tier-download { display: inline-block; margin: 4px 0; }
 .dtw-tier-preview { width: 100%; max-height: 220px; overflow: auto; white-space: pre-wrap; background: #060b16; border: 1px solid var(--dtw-line); border-radius: 8px; padding: 8px; font-size: 0.7rem; }
 .dtw-tier-empty { font-size: 0.76rem; color: var(--dtw-muted); }
+
+/* Live dataset sharing session panel */
+.dtw-live-panel { margin-top: 14px; border-top: 1px solid var(--dtw-line); padding-top: 12px; font-size: 0.76rem; }
+.dtw-live-panel h3 { margin: 0 0 8px; font-size: 0.82rem; letter-spacing: 0.04em; }
+.dtw-live-panel h4 { margin: 12px 0 6px; font-size: 0.78rem; }
+.dtw-live-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; }
+.dtw-live-filters input, .dtw-live-filters select { width: 100%; box-sizing: border-box; }
+.dtw-live-table-wrap { overflow-x: auto; border: 1px solid var(--dtw-line); border-radius: 8px; }
+.dtw-live-table { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
+.dtw-live-table th, .dtw-live-table td { padding: 5px 6px; border-bottom: 1px solid rgba(32,55,87,0.6); text-align: left; overflow-wrap: anywhere; }
+.dtw-live-tree-file, .dtw-live-tier-file, .dtw-live-ga-line { padding: 3px 0; overflow-wrap: anywhere; }
+.dtw-live-tier { margin-top: 10px; border: 1px solid var(--dtw-line); border-radius: 8px; padding: 8px; }
+.dtw-live-updated { margin-top: 8px; color: var(--dtw-muted); font-size: 0.68rem; }

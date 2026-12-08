@@ -25,6 +25,9 @@
       </svg>
       <span>Upload ZIP Dataset</span>
     </a>
+    {% if user.is_staff or user.is_superuser %}
+    <button type="button" class="btn btn-secondary" id="btn-reset-dashboard">Start Clean Session</button>
+    {% endif %}
     <a href="{% url 'digital_twin' %}" class="btn btn-secondary" id="btn-view-twin">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
@@ -591,6 +594,28 @@
       document.addEventListener('DOMContentLoaded', applyProgressBars);
     } else {
       applyProgressBars();
+    }
+    var resetBtn = document.getElementById('btn-reset-dashboard');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', async function () {
+        if (!window.confirm('Start a clean session? Dashboard counts and history will restart from zero. Existing records and stored files are retained.')) return;
+        var tokenMatch = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
+        var token = tokenMatch ? decodeURIComponent(tokenMatch[1]) : '';
+        resetBtn.disabled = true;
+        try {
+          var resp = await fetch('{% url "api_dashboard_reset" %}', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-CSRFToken': token, 'Accept': 'application/json' }
+          });
+          var data = await resp.json();
+          if (!resp.ok || !data.success) throw new Error(data.error || ('HTTP ' + resp.status));
+          window.location.reload();
+        } catch (err) {
+          window.alert('Clean session failed: ' + err.message);
+          resetBtn.disabled = false;
+        }
+      });
     }
   })();
 </script>

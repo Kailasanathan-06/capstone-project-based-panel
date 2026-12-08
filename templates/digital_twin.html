@@ -6,7 +6,7 @@
 {% block page_crumb %}Digital Twin Workspace{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261207-tier-v2">
+<link rel="stylesheet" href="{% static 'css/digital_twin_workspace.css' %}?v=20261207-attackfix-v4">
 {% endblock %}
 
 {% block content %}
@@ -19,6 +19,7 @@
   data-allocation-url="{% url 'digital_twin_allocation' %}"
   data-managed-base="/api/datasets/managed/"
   data-file-base="/api/storage/files/"
+  data-session-base="/api/digital-twin/session/"
   data-inspect-url="{% url 'api_dataset_workflow_inspect' %}"
   data-confirm-url="{% url 'api_dataset_allocation_confirm' %}"
   data-mitigate-url="{% url 'digital_twin_mitigate' %}"
@@ -137,6 +138,47 @@
           <div class="dtw-callout" id="dtw-transfer-status">Transfer records are loading.</div>
           <div class="dtw-tier-summary" aria-live="polite">Actual files per storage tier appear here after processing.</div>
           <button type="button" id="dtw-run-transfer" class="dtw-btn dtw-btn-primary">Replay Recorded Transfers</button>
+
+          <section class="dtw-live-panel" id="dtw-live-panel" aria-label="Live dataset sharing and storage activity">
+            <h3>LIVE DATASET SHARING &amp; STORAGE ACTIVITY</h3>
+            <div id="dtw-session-info">No upload session selected. Upload and process a dataset to start a live session.</div>
+            <div class="dtw-live-filters">
+              <input type="search" id="dtw-live-search" placeholder="Search filename or path" aria-label="Search live files by filename">
+              <select id="dtw-live-tier" aria-label="Filter by storage tier">
+                <option value="">All tiers</option>
+                <option value="LOCAL_STORAGE">Local</option>
+                <option value="MEC_STORAGE">MEC</option>
+                <option value="CLOUD_STORAGE">Cloud</option>
+                <option value="UNASSIGNED">Unassigned</option>
+              </select>
+              <select id="dtw-live-status" aria-label="Filter by transfer status">
+                <option value="">All statuses</option>
+                <option>QUEUED</option><option>VALIDATING</option><option>SCHEDULED</option>
+                <option>TRANSFERRING</option><option>STORED</option><option>VERIFIED</option>
+                <option>FAILED</option><option>BLOCKED</option><option>CANCELLED</option>
+              </select>
+              <select id="dtw-live-type" aria-label="Filter by file type">
+                <option value="">All file types</option>
+              </select>
+            </div>
+            <div class="dtw-live-table-wrap">
+              <table class="dtw-live-table">
+                <thead><tr><th>Filename</th><th>File Type</th><th>Source</th><th>Destination</th><th>Size</th><th>Status</th></tr></thead>
+                <tbody id="dtw-live-tbody"><tr><td colspan="6">No live sharing records for the selected session.</td></tr></tbody>
+              </table>
+            </div>
+            <h4>Actual Extracted File Tree</h4>
+            <div id="dtw-live-tree">No extracted files for the selected session.</div>
+            <div id="dtw-live-local" class="dtw-live-tier"></div>
+            <div id="dtw-live-mec" class="dtw-live-tier"></div>
+            <div id="dtw-live-cloud" class="dtw-live-tier"></div>
+            <h4>GA Scheduling Activity</h4>
+            <div id="dtw-live-ga">No scheduling decisions recorded for this session.</div>
+            <h4>DATASET PROCESSING SUMMARY</h4>
+            <div id="dtw-session-summary">Complete an upload session to generate its summary.</div>
+            <a id="dtw-session-report-download" class="dtw-tier-download" href="#" hidden>Download session report (CSV)</a>
+            <div id="dtw-live-updated" class="dtw-live-updated">Last updated: Unknown</div>
+          </section>
         </section>
 
         <section data-panel="security" hidden>
@@ -313,5 +355,5 @@
 
 {% block extra_js %}
 <script src="{% static 'vendor/three.min.js' %}"></script>
-<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261207-tier-v2"></script>
+<script type="module" src="{% static 'js/digital_twin/main.js' %}?v=20261207-attackfix-v4"></script>
 {% endblock %}

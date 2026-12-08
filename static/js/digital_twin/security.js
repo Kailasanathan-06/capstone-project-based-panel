@@ -295,7 +295,9 @@ export function targetOptions(select, data) {
 }
 
 export function attackUrl(root) {
-  return new URL('attack/', new URL(root.dataset.sceneUrl, window.location.origin)).pathname;
+  var sceneUrl = new URL(root.dataset.sceneUrl, window.location.origin);
+  var basePath = sceneUrl.pathname.replace(/scene\/?$/, '');
+  return new URL('attack/', new URL(basePath, window.location.origin)).pathname;
 }
 
 export { COLORS as SECURITY_COLORS };

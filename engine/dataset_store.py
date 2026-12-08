@@ -39,7 +39,7 @@ from datasets.models import (
     SecurityAuditEvent,
     StorageDestination,
     StoragePlacement,
-)
+    UploadSession)
 from engine.dataset_analysis_service import classify_workload_file
 from engine.storage_manager import (
     append_storage_log,
@@ -728,6 +728,20 @@ def ingest_zip(
         created_at=now,
     )
 
+    try:
+        UploadSession.objects.create(
+            session_id=f"SES-{dataset_id}",
+            dataset_name=dataset.name,
+            original_zip_name=dataset.original_zip_name,
+            execution_mode="EXECUTION",
+            status="PROCESSING",
+            current_stage="Stored",
+            managed_dataset=dataset,
+            created_by=owner,
+        )
+    except Exception:
+        pass
+
     partition_lookup: Dict[str, Any] = {}
     raw_partitions = manifest["partitions"] or [
         {
@@ -927,6 +941,14 @@ def ingest_zip(
 
     dataset.stored_files = stored_count
     dataset.status = "AVAILABLE" if stored_count == dataset.total_files else ("PARTIAL" if stored_count else "FAILED")
+    try:
+        UploadSession.objects.filter(managed_dataset=dataset).update(
+            status="COMPLETED" if dataset.status == "AVAILABLE" else ("PARTIAL" if dataset.status == "PARTIAL" else "FAILED"),
+            current_stage="Completed",
+            completed_at=dj_timezone.now(),
+        )
+    except Exception:
+        pass
     dataset.save(update_fields=["stored_files", "status"])
 
     try:

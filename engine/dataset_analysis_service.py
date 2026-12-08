@@ -33,6 +33,7 @@ from datasets.models import (
     DatasetUpload,
     DatasetInventoryItem,
     DatasetAnalysisReport,
+    UploadSession,
 )
 from engine.storage_manager import (
     append_storage_log,
@@ -478,6 +479,24 @@ def process_zip_dataset_upload(
     def set_stage(index: int, status: str, message: str):
         stages[index]["status"] = status
         stages[index]["message"] = message
+        try:
+            session.current_stage = stages[index]["stage"]
+            if status == "FAILED":
+                session.status = "FAILED"
+                session.completed_at = dj_timezone.now()
+            session.save(update_fields=["current_stage", "status", "completed_at", "updated_at"])
+        except Exception:
+            pass
+
+    session_id = f"SES-{now_dt.strftime('%Y%m%d%H%M%S')}-{hashlib.md5(uploaded_file.name.encode()).hexdigest()[:4].upper()}-{uuid.uuid4().hex[:6].upper()}"
+    session = UploadSession.objects.create(
+        session_id=session_id,
+        dataset_name=Path(uploaded_file.name).stem,
+        original_zip_name=uploaded_file.name,
+        execution_mode=execution_mode,
+        status="PROCESSING",
+        current_stage="Upload Received",
+    )
 
     # Create the base Upload record
     upload_record = DatasetUpload.objects.create(
@@ -489,6 +508,8 @@ def process_zip_dataset_upload(
         execution_mode=execution_mode,
         uploaded_at=now_dt,
     )
+    session.upload = upload_record
+    session.save(update_fields=["upload", "updated_at"])
 
     # -------------------------------------------------------------------------
     # Stage 2: Archive Security & Integrity Validation
@@ -567,6 +588,7 @@ def process_zip_dataset_upload(
 
         return {
             "success": False,
+            "session_id": session_id,
             "upload_id": upload_id,
             "report_id": None,
             "stages": stages,
@@ -738,6 +760,7 @@ def process_zip_dataset_upload(
         set_stage(2, "FAILED", error_msg)
         return {
             "success": False,
+            "session_id": session_id,
             "upload_id": upload_id,
             "report_id": None,
             "stages": stages,
@@ -1145,8 +1168,17 @@ def process_zip_dataset_upload(
 
     set_stage(9, "COMPLETED", f"Persistent Report '{report_id}' saved successfully.")
 
+    try:
+        session.status = "COMPLETED"
+        session.current_stage = "Completed"
+        session.completed_at = dj_timezone.now()
+        session.save(update_fields=["status", "current_stage", "completed_at", "updated_at"])
+    except Exception:
+        pass
+
     return {
         "success": True,
+        "session_id": session_id,
         "upload_id": upload_id,
         "report_id": report_id,
         "stages": stages,

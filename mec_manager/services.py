@@ -7,10 +7,12 @@ last heartbeat timestamp plus a configurable timeout (never a single missed
 heartbeat).
 """
 
+import hashlib
 import secrets
 import logging
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 from datetime import timedelta
 
@@ -73,30 +75,101 @@ def refresh_mec_status(timeout_seconds=None, commit=True):
     return count
 
 
+def pairing_code_expiry(code_obj):
+    """Effective expiry: stored expires_at, else created_at + TTL (legacy rows)."""
+    if code_obj.expires_at:
+        return code_obj.expires_at
+    ttl = getattr(settings, "PAIRING_CODE_TTL_MINUTES", 15)
+    return code_obj.created_at + timedelta(minutes=int(ttl))
+
+
 def validate_pairing_code(pairing_code):
-    """Return the PairingCode object if valid and unused, else None."""
+    """Return the PairingCode object if valid, unused and unexpired, else None."""
     if not pairing_code:
         return None
     try:
-        return PairingCode.objects.get(code=pairing_code.strip().upper(), is_used=False)
+        code_obj = PairingCode.objects.get(code=pairing_code.strip().upper(), is_used=False)
     except PairingCode.DoesNotExist:
         return None
+    if timezone.now() > pairing_code_expiry(code_obj):
+        return None
+    return code_obj
 
 
-def register_mec(pairing_code, system_name="", server_url="", agent_version="1.0.0", ip=None):
+def _challenge_cache_key(challenge_id: str) -> str:
+    return "mec_pairing_challenge:" + hashlib.sha256(challenge_id.encode()).hexdigest()
+
+
+def issue_pairing_challenge(request_ip=None):
+    """Issue a single-use pairing challenge bound to the requesting IP.
+
+    The registration request must present this challenge; it is consumed on
+    first use (success or failure) and expires after the configured TTL.
+    Note: uses Django's configured cache - use a shared cache backend in
+    multi-process deployments so challenges are visible to all workers.
+    """
+    challenge_id = secrets.token_urlsafe(32)
+    ttl = int(getattr(settings, "PAIRING_CHALLENGE_TTL_SECONDS", 300))
+    cache.set(_challenge_cache_key(challenge_id), {"ip": request_ip or ""}, ttl)
+    return challenge_id, ttl
+
+
+def consume_pairing_challenge(challenge_id, request_ip=None) -> bool:
+    """Validate (and always consume) a pairing challenge for this IP."""
+    if not challenge_id:
+        return False
+    key = _challenge_cache_key(challenge_id)
+    entry = cache.get(key)
+    cache.delete(key)  # single-use, whatever the outcome
+    if not entry:
+        return False
+    return (entry.get("ip") or "") == (request_ip or "")
+
+
+def _pairing_fail_key(request_ip) -> str:
+    return "mec_pairing_fail:" + (request_ip or "unknown")
+
+
+def pairing_rate_limited(request_ip) -> bool:
+    """True when this IP has exhausted pairing attempts in the lockout window."""
+    limit = int(getattr(settings, "MEC_PAIRING_MAX_FAILURES", 5))
+    return int(cache.get(_pairing_fail_key(request_ip), 0) or 0) >= limit
+
+
+def record_pairing_failure(request_ip):
+    key = _pairing_fail_key(request_ip)
+    window = int(getattr(settings, "MEC_PAIRING_LOCKOUT_SECONDS", 600))
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, window)
+
+
+def clear_pairing_failures(request_ip):
+    cache.delete(_pairing_fail_key(request_ip))
+
+
+def register_mec(pairing_code, system_name="", server_url="", agent_version="1.0.0", ip=None, challenge_id=None):
     """
     Register a brand new MEC device.
 
-    - `pairing_code` authorizes the registration (one-time use).
+    - `pairing_code` authorizes the registration (one-time use, expiring).
+    - A fresh single-use pairing challenge (bound to the caller IP) is
+      required unless MEC_PAIRING_CHALLENGE_REQUIRED is disabled.
     - The server assigns a unique device ID (MEC-XXX).
     - A secure random auth token is generated and returned to the device.
-    - An equally privileged Django user account is created for the device.
+    - A Django user account is created for the device.
 
     Returns (agent, auth_token, error) - error is None on success.
     """
+    if getattr(settings, "MEC_PAIRING_CHALLENGE_REQUIRED", True):
+        if not consume_pairing_challenge(challenge_id, ip):
+            return None, None, "Invalid or expired pairing challenge"
+    elif challenge_id:
+        consume_pairing_challenge(challenge_id, ip)
     code = validate_pairing_code(pairing_code)
     if not code:
-        return None, None, "Invalid or already-used pairing code"
+        return None, None, "Invalid, expired or already-used pairing code"
 
     agent = MECAgent(
         device_id=generate_device_id(),

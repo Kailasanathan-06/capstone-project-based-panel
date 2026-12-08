@@ -2,7 +2,7 @@ SecureDT Edge Agent v1.2.0 - release checksums (generated 2026-12-08)
 Classification: unsigned development build - SmartScreen and Smart App Control may block execution
 Authenticode: UNSIGNED (NotSigned)
 
-0D3FCBE059CF0526306BF7B3AF7E20C1E8E7DF85CF4EA527264F18FCD00B7D66  SecureDT_Edge_Agent.exe (33067509 bytes)
+147632E8C679D110AA92538D04C54BE1F35648A51DCC28D24889E398BDF5621B  SecureDT_Edge_Agent.exe (25239140 bytes)
 
 Full verification details: release/release_manifest.json
 Verify a download with:  certutil -hashfile SecureDT_Edge_Agent.exe SHA256

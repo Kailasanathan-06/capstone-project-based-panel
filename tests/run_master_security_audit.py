@@ -193,10 +193,13 @@ def run_all_tests():
     code1 = PairingCode.generate_new().code
     code2 = PairingCode.generate_new().code
 
+    def _challenge():
+        return api.post("/api/mec/pairing-challenge/", {}, format="json").data.get("challenge_id", "")
+
     # Register MEC 01
-    r_reg1 = api.post("/api/mec/register/", {"pairing_code": code1, "system_name": "AUDIT-MEC-01", "server_url": "http://127.0.0.1:8000"}, format="json")
+    r_reg1 = api.post("/api/mec/register/", {"pairing_code": code1, "challenge_id": _challenge(), "system_name": "AUDIT-MEC-01", "server_url": "http://127.0.0.1:8000"}, format="json")
     # Register MEC 02
-    r_reg2 = api.post("/api/mec/register/", {"pairing_code": code2, "system_name": "AUDIT-MEC-02", "server_url": "http://127.0.0.1:8000"}, format="json")
+    r_reg2 = api.post("/api/mec/register/", {"pairing_code": code2, "challenge_id": _challenge(), "system_name": "AUDIT-MEC-02", "server_url": "http://127.0.0.1:8000"}, format="json")
 
     reg1_ok = r_reg1.status_code == 201
     reg2_ok = r_reg2.status_code == 201
@@ -212,7 +215,7 @@ def run_all_tests():
     )
 
     # Test reuse of used pairing code (Replay / duplicate registration attack)
-    r_reuse = api.post("/api/mec/register/", {"pairing_code": code1, "system_name": "IMPOSTOR-MEC", "server_url": "http://127.0.0.1:8000"}, format="json")
+    r_reuse = api.post("/api/mec/register/", {"pairing_code": code1, "challenge_id": _challenge(), "system_name": "IMPOSTOR-MEC", "server_url": "http://127.0.0.1:8000"}, format="json")
     err_msg = r_reuse.data.get("error") if hasattr(r_reuse, "data") else r_reuse.content.decode(errors="ignore")
     log_test(
         "TC-REG-02", "Device Registration", "Rejection of already-used pairing code",

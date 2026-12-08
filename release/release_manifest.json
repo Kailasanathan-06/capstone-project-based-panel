@@ -15,10 +15,10 @@
     "timestamp_present": false,
     "source": "Get-AuthenticodeSignature"
   },
-  "sha256": "0d3fcbe059cf0526306bf7b3af7e20c1e8e7df85cf4ea527264f18fcd00b7d66",
-  "file_size_bytes": 33067509,
-  "build_date": "2026-12-08T01:00:31.575719+00:00",
-  "manifest_generated_at": "2026-12-08T01:02:56.683174+00:00",
+  "sha256": "147632e8c679d110aa92538d04c54be1f35648a51dcc28d24889e398bdf5621b",
+  "file_size_bytes": 25239140,
+  "build_date": "2026-12-08T09:41:30.821829+00:00",
+  "manifest_generated_at": "2026-12-08T13:01:50.021287+00:00",
   "pe_valid": true,
   "build_environment": {
     "python": "3.13.17",
@@ -34,7 +34,7 @@
     "urllib3": "2.7.0",
     "certifi": "2026.2.25"
   },
-  "defender_scan": "clean - Microsoft Defender custom scan (MpCmdRun -ScanType 3 -DisableRemediation) found no threats, exit code 0, on 2026-12-08T02:57:17.286856+00:00; no SecureDT_Edge_Agent detections recorded. Note: clean scan does not equal Smart App Control trust - publisher signature is still required.",
+  "defender_scan": "not_run_by_generator - run scripts/verify_windows_release.ps1 and record the result",
   "smart_app_control": "not_guaranteed_by_signature_or_scan; requires trusted-CA signature + Microsoft reputation",
   "source_paths": [
     "dist/SecureDT_Edge_Agent.exe",

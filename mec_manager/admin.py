@@ -7,7 +7,7 @@ from .models import MECAgent, PairingCode, Heartbeat
 
 @admin.register(PairingCode)
 class PairingCodeAdmin(admin.ModelAdmin):
-    list_display = ("code", "description", "is_used", "created_at", "used_at")
+    list_display = ("code", "description", "is_used", "created_at", "expires_at", "used_at")
     search_fields = ("code", "used_by")
     list_filter = ("is_used",)
 

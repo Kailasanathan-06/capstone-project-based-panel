@@ -37,6 +37,10 @@ from .services import (
     requeue_orphaned_tasks,
     approve_mec,
     reject_mec,
+    issue_pairing_challenge,
+    pairing_rate_limited,
+    record_pairing_failure,
+    clear_pairing_failures,
 )
 from tasks.models import Task
 
@@ -75,14 +79,16 @@ class MECAgentViewSet(viewsets.ViewSet):
         if action:
             return action
         path = getattr(getattr(self, "request", None), "path", "") or ""
-        for name in ("register", "heartbeat", "connected_mec", "ping_gateway"):
+        if path.rstrip("/").endswith("/api/mec/pairing-challenge"):
+            return "pairing_challenge"
+        for name in ("register", "heartbeat", "connected_mec", "ping_gateway", "pairing_challenge"):
             if path.rstrip("/").endswith(f"/api/mec/{name}"):
                 return name
         return action
 
     def get_permissions(self):
         # registration, heartbeat, listing, and connected inspection are accessible
-        if self._current_action() in ("register", "heartbeat", "list", "retrieve", "connected_mec", "ping_gateway"):
+        if self._current_action() in ("register", "heartbeat", "list", "retrieve", "connected_mec", "ping_gateway", "pairing_challenge"):
             return [AllowAny()]
         return super().get_permissions()
 
@@ -91,7 +97,7 @@ class MECAgentViewSet(viewsets.ViewSet):
         # SessionAuthentication enforces CSRF on POST -- which made pairing
         # registration impossible (403 "CSRF Failed"). Register/heartbeat use
         # token auth only (credentials are verified in-body / by token).
-        if self._current_action() in ("register", "heartbeat"):
+        if self._current_action() in ("register", "heartbeat", "pairing_challenge"):
             return [TokenAuthentication()]
         return [auth() for auth in self.authentication_classes]
 
@@ -202,22 +208,60 @@ class MECAgentViewSet(viewsets.ViewSet):
             return Response({"error": "MEC device not found"}, status=404)
         return Response(MECAgentDetailSerializer(agent).data)
 
+    def pairing_challenge(self, request):
+        """Issue a single-use pairing challenge bound to the caller IP.
+
+        The Edge Agent requests this over (verified) HTTPS before submitting
+        its pairing code to /register/, binding the registration attempt to
+        this connection session and server instance.
+        """
+        ip = request.META.get("REMOTE_ADDR", "")
+        if pairing_rate_limited(ip):
+            return Response(
+                {"error": "Too many failed pairing attempts from this address; try again later"},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        challenge_id, ttl = issue_pairing_challenge(ip)
+        return Response({
+            "challenge_id": challenge_id,
+            "expires_in_seconds": ttl,
+            "server_id": request.get_host(),
+        })
+
     def register(self, request):
-        """One-time device registration guarded by a pairing code."""
+        """One-time device registration guarded by a pairing code + challenge."""
         serializer = RegisterRequestSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         ip = request.META.get("REMOTE_ADDR", "")
+        if pairing_rate_limited(ip):
+            return Response(
+                {"error": "Too many failed pairing attempts from this address; try again later"},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         agent, auth_token, error = register_mec(
             pairing_code=serializer.validated_data["pairing_code"],
             system_name=serializer.validated_data.get("system_name", ""),
             server_url=serializer.validated_data.get("server_url", ""),
             agent_version=serializer.validated_data.get("agent_version", "1.0.0"),
             ip=ip,
+            challenge_id=serializer.validated_data.get("challenge_id", ""),
         )
         if error:
+            record_pairing_failure(ip)
+            from engine.hospital_workloads import record_security_event
+
+            record_security_event(
+                event_type="INVALID_PAIRING_CODE",
+                severity="HIGH",
+                description=f"MEC pairing registration rejected from {ip}: {error}",
+                source_ip=ip,
+                details={"reason": error},
+                blocked=True,
+            )
             return Response({"error": error}, status=status.HTTP_400_BAD_REQUEST)
+        clear_pairing_failures(ip)
 
         token, _ = Token.objects.get_or_create(user=agent.user)
         return Response(
@@ -390,6 +434,75 @@ class MECTaskEndpoint(viewsets.ViewSet):
         if not task:
             return Response({"task": None})
         return Response({"task": TaskSerializer(task).data})
+
+    def task_file(self, request, pk=None):
+        """Stream the input file of a task assigned to THIS MEC (MEC auth).
+
+        Lets a source-based Edge Agent on another machine receive its
+        authorized task file over authenticated HTTPS instead of assuming a
+        shared filesystem. Guards: the task must be assigned to the calling
+        device, still ASSIGNED/RUNNING, not blocked by privacy policy for
+        the MEC tier (LOCAL_ONLY never leaves the local tier), the resolved
+        path must stay inside an allowed root, and the size must fit the
+        image-processor limit. The SHA-256 is returned in a header so the
+        agent can verify integrity after an atomic write.
+        """
+        from django.conf import settings
+        from django.http import FileResponse
+        from pathlib import Path
+
+        from engine.image_processor import MAX_IMAGE_FILE_SIZE, calculate_sha256
+
+        agent = request.mec_agent
+        task_id = request.query_params.get("task_id", "")
+        try:
+            task = Task.objects.get(task_id=task_id, assigned_mec=agent)
+        except Task.DoesNotExist:
+            return Response({"error": "Task not found or not assigned to this MEC"}, status=404)
+        if task.status not in ("ASSIGNED", "RUNNING"):
+            return Response({"error": f"Task is not downloadable in status {task.status}"}, status=409)
+        if not task.image_path:
+            return Response({"error": "Task has no input file"}, status=404)
+        if task.privacy_policy == "LOCAL_ONLY":
+            from engine.hospital_workloads import record_security_event
+
+            record_security_event(
+                event_type="PRIVACY_POLICY_VIOLATION",
+                severity="HIGH",
+                description=(
+                    f"MEC {agent.device_id} requested LOCAL_ONLY task file {task.task_id}; blocked."
+                ),
+                device_id=agent.device_id,
+                details={"task_id": task.task_id, "privacy_policy": task.privacy_policy},
+                blocked=True,
+            )
+            return Response({"error": "Blocked by privacy policy (LOCAL_ONLY)"}, status=403)
+
+        raw = Path(task.image_path)
+        candidate = raw if raw.is_absolute() else Path(settings.BASE_DIR) / raw
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            return Response({"error": "Task file path is invalid"}, status=404)
+        roots = [Path(settings.BASE_DIR).resolve()]
+        for extra in getattr(settings, "MEC_TASK_FILE_ROOTS", []) or []:
+            roots.append(Path(extra).expanduser().resolve())
+        if not any(resolved == root or root in resolved.parents for root in roots):
+            return Response({"error": "Task file is outside the allowed storage roots"}, status=403)
+        if not resolved.is_file():
+            return Response({"error": "Task file is not available on the server"}, status=404)
+        if resolved.stat().st_size > MAX_IMAGE_FILE_SIZE:
+            return Response({"error": "Task file exceeds the maximum transfer size"}, status=413)
+
+        response = FileResponse(
+            open(resolved, "rb"),
+            as_attachment=True,
+            filename=resolved.name,
+            content_type="application/octet-stream",
+        )
+        response["X-Checksum-Sha256"] = calculate_sha256(resolved)
+        response["X-File-Name"] = resolved.name
+        return response
 
     def report_result(self, request, pk=None):
         """MEC reports task completion / failure with measured telemetry."""

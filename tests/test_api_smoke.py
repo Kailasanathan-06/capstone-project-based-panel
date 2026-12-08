@@ -18,12 +18,19 @@ from mec_manager.services import process_heartbeat  # noqa: E402
 from tasks.models import Task  # noqa: E402
 
 
+def fetch_pairing_challenge(client):
+    res = client.post("/api/mec/pairing-challenge/", {}, format="json")
+    assert res.status_code == 200, res.data
+    return res.data["challenge_id"]
+
+
 def register_and_heartbeat(client, system_name="Test Edge PC"):
     code = PairingCode.generate_new()
     res = client.post(
         "/api/mec/register/",
         {
             "pairing_code": code.code,
+            "challenge_id": fetch_pairing_challenge(client),
             "system_name": system_name,
             "server_url": "http://127.0.0.1:8000",
         },
@@ -109,7 +116,7 @@ class SecureDTAPITestCase(TestCase):
         code = PairingCode.generate_new()
         res = self.client.post(
             "/api/mec/register/",
-            {"pairing_code": code.code, "system_name": "Pending Edge PC"},
+            {"pairing_code": code.code, "challenge_id": fetch_pairing_challenge(self.client), "system_name": "Pending Edge PC"},
             format="json",
         )
         self.assertEqual(res.status_code, 201, res.data)

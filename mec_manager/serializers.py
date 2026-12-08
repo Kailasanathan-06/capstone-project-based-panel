@@ -125,14 +125,15 @@ class HeartbeatSerializer(serializers.ModelSerializer):
 class PairingCodeSerializer(serializers.ModelSerializer):
     class Meta:
         model = PairingCode
-        fields = ["code", "description", "is_used", "used_by", "created_at", "used_at"]
-        read_only_fields = ["code", "is_used", "used_by", "created_at", "used_at"]
+        fields = ["code", "description", "is_used", "used_by", "created_at", "expires_at", "used_at"]
+        read_only_fields = ["code", "is_used", "used_by", "created_at", "expires_at", "used_at"]
 
 
 class RegisterRequestSerializer(serializers.Serializer):
     """Payload sent by the MEC Agent during its one-time registration."""
 
     pairing_code = serializers.CharField(max_length=32)
+    challenge_id = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     system_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
     server_url = serializers.CharField(max_length=255, required=False, allow_blank=True)
     agent_version = serializers.CharField(max_length=20, required=False, allow_blank=True)

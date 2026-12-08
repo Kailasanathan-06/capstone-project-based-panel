@@ -85,6 +85,7 @@ class PairingCode(models.Model):
     used_by = models.CharField("Used By", max_length=20, blank=True)
     created_at = models.DateTimeField("Created At", default=timezone.now)
     used_at = models.DateTimeField("Used At", null=True, blank=True)
+    expires_at = models.DateTimeField("Expires At", null=True, blank=True)
 
     class Meta:
         verbose_name = "Pairing Code"
@@ -94,10 +95,18 @@ class PairingCode(models.Model):
     def __str__(self):
         return self.code
 
-    def generate_new():
-        """Create and return a fresh unused pairing code."""
+    def generate_new(ttl_minutes=None):
+        """Create and return a fresh unused pairing code with an expiry."""
+        from datetime import timedelta
+
+        from django.conf import settings
+
+        if ttl_minutes is None:
+            ttl_minutes = getattr(settings, "PAIRING_CODE_TTL_MINUTES", 15)
         code = "SDT-" + secrets.token_hex(4).upper() + "-" + secrets.token_hex(2).upper()
-        return PairingCode.objects.create(code=code)
+        return PairingCode.objects.create(
+            code=code, expires_at=timezone.now() + timedelta(minutes=int(ttl_minutes))
+        )
 
 
 class Heartbeat(models.Model):

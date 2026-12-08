@@ -1,0 +1,14 @@
+venv/
+buildvenv/
+build/
+*.spec
+.env
+__pycache__/
+*.pyc
+logs/*.log
+logs/*.log.*
+data/*
+!data/.gitkeep
+!logs/.gitkeep
+*.zip
+SHA256SUMS.txt

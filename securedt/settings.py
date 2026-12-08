@@ -230,6 +230,17 @@ CORS_ALLOW_ALL_ORIGINS = False
 HEARTBEAT_INTERVAL_SECONDS = int(os.environ.get("HEARTBEAT_INTERVAL", "10"))
 HEARTBEAT_TIMEOUT_SECONDS = int(os.environ.get("HEARTBEAT_TIMEOUT", "30"))
 
+# --- MEC pairing security ---
+# Pairing codes expire after this many minutes; pairing challenges are
+# single-use and short-lived; registration attempts are rate-limited per IP.
+PAIRING_CODE_TTL_MINUTES = int(os.environ.get("PAIRING_CODE_TTL_MINUTES", "15"))
+PAIRING_CHALLENGE_TTL_SECONDS = int(os.environ.get("PAIRING_CHALLENGE_TTL", "300"))
+# Registration must present a fresh challenge (set MEC_PAIRING_CHALLENGE_REQUIRED=false
+# only for legacy local tooling; the Edge Agent always requests one).
+MEC_PAIRING_CHALLENGE_REQUIRED = os.environ.get("MEC_PAIRING_CHALLENGE_REQUIRED", "True").strip().lower() in ("1", "true", "yes")
+MEC_PAIRING_MAX_FAILURES = int(os.environ.get("MEC_PAIRING_MAX_FAILURES", "5"))
+MEC_PAIRING_LOCKOUT_SECONDS = int(os.environ.get("MEC_PAIRING_LOCKOUT_SECONDS", "600"))
+
 # --- Google Drive Configuration ---
 GOOGLE_DRIVE_FOLDER_ID = os.environ.get("GOOGLE_DRIVE_FOLDER_ID", "")
 GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE", "")

@@ -11,9 +11,11 @@ TLS verification is always on (agent_modules/security.py).
 
 import hashlib
 import os
+import socket
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
 
 import requests
 
@@ -69,6 +71,143 @@ class ApiClient:
         if resp.status_code == 200:
             return True, "HTTP 200"
         return False, f"HTTP {resp.status_code} (not a SecureDT backend?)"
+
+    def diagnose(self, server_url: str) -> list:
+        """Six-stage connection diagnostics with classified failures.
+
+        Returns [{"name", "status" (True/False/None=skipped), "detail",
+        "category"}] for: IP validation, TCP reachability, backend health,
+        protocol validation, TLS verification, MEC API availability.
+        Categories: CONNECTION_TIMEOUT, CONNECTION_REFUSED,
+        DNS_RESOLUTION_FAILED, INVALID_SERVER_CERTIFICATE,
+        HTTP_PROTOCOL_MISMATCH, API_ENDPOINT_NOT_FOUND, SERVER_ERROR.
+        """
+        from .registration import validate_server_input
+
+        names = ["IP Validation", "TCP Port Reachability", "Backend Health",
+                 "Protocol Validation", "TLS Verification", "MEC API Availability"]
+
+        def result(idx, status, detail, category=""):
+            return {"name": names[idx], "status": status, "detail": detail, "category": category}
+
+        parts = urlsplit(server_url or "")
+        scheme = (parts.scheme or "https").lower()
+        host = parts.hostname or ""
+        try:
+            port = parts.port or (443 if scheme == "https" else 80)
+        except ValueError:
+            port = 0
+        http_timeout = self.config.get("request_timeout", 15)
+
+        _url, error = validate_server_input(host, str(port), scheme)
+        if error:
+            out = [result(0, False, error, "INVALID_SERVER_ADDRESS")]
+            out += [result(i, False, "skipped (invalid server address)", "INVALID_SERVER_ADDRESS") for i in range(1, 6)]
+            return out
+        results = [result(0, True, f"{scheme}://{host}:{port}")]
+
+        # --- TCP reachability (before any HTTP/TLS attempt) ---
+        tcp_category = ""
+        start = time.perf_counter()
+        try:
+            with socket.create_connection((host, port), timeout=5):
+                latency_ms = round((time.perf_counter() - start) * 1000, 1)
+            results.append(result(1, True, f"TCP connect to {host}:{port} succeeded ({latency_ms} ms)"))
+        except socket.gaierror as exc:
+            tcp_category = "DNS_RESOLUTION_FAILED"
+            results.append(result(1, False, f"cannot resolve '{host}': {exc}", tcp_category))
+        except ConnectionRefusedError:
+            tcp_category = "CONNECTION_REFUSED"
+            results.append(result(1, False, f"connection refused by {host}:{port} (nothing listening there)", tcp_category))
+        except (socket.timeout, TimeoutError):
+            tcp_category = "CONNECTION_TIMEOUT"
+            results.append(result(1, False, f"TCP connect to {host}:{port} timed out after 5s", tcp_category))
+        except OSError as exc:
+            tcp_category = "CONNECTION_TIMEOUT" if "timed out" in str(exc).lower() else "CONNECTION_REFUSED"
+            results.append(result(1, False, str(exc), tcp_category))
+        if tcp_category:
+            results += [result(i, False, f"skipped ({tcp_category})", tcp_category) for i in range(2, 6)]
+            return results
+
+        def classify_ssl(exc) -> tuple:
+            msg = str(exc).lower()
+            if "certificate verify failed" in msg or "certificate_verify_failed" in msg or "self-signed" in msg or "unable to get local issuer" in msg:
+                return "INVALID_SERVER_CERTIFICATE", f"TLS certificate verification failed: {exc}"
+            if "wrong version" in msg or "unknown protocol" in msg or "eof occurred" in msg or "packet length too long" in msg:
+                return "HTTP_PROTOCOL_MISMATCH", "server did not complete a TLS handshake (it is likely speaking plain HTTP)"
+            return "INVALID_SERVER_CERTIFICATE", f"TLS handshake failed: {exc}"
+
+        def http_get(path):
+            return self.session.get(f"{server_url.rstrip('/')}{path}", timeout=http_timeout, allow_redirects=False)
+
+        # --- Backend health + TLS/protocol classification ---
+        health_status, health_detail, health_cat = None, "", ""
+        tls_status, tls_detail, tls_cat = None, "", ""
+        proto_status, proto_detail, proto_cat = None, "", ""
+        try:
+            resp = http_get("/api/mec/connected/")
+            if resp.status_code in (301, 302, 307, 308):
+                location = resp.headers.get("Location", "")
+                if scheme == "http" and location.startswith("https"):
+                    proto_status, proto_cat = False, "HTTP_PROTOCOL_MISMATCH"
+                    proto_detail = "server redirects HTTP to HTTPS; configure HTTPS (production) instead of development HTTP"
+                    health_status, health_detail, health_cat = False, "redirected to HTTPS", proto_cat
+                else:
+                    health_status, health_detail, health_cat = False, f"HTTP {resp.status_code} -> {location}", "SERVER_ERROR"
+            elif resp.status_code == 200:
+                health_status, health_detail = True, "GET /api/mec/connected/ -> HTTP 200"
+            else:
+                health_status, health_detail, health_cat = False, f"GET /api/mec/connected/ -> HTTP {resp.status_code}", "SERVER_ERROR"
+        except requests.exceptions.SSLError as exc:
+            cat, detail = classify_ssl(exc)
+            health_status, health_detail, health_cat = False, detail, cat
+            tls_status, tls_detail, tls_cat = False, detail, cat
+            if cat == "HTTP_PROTOCOL_MISMATCH":
+                proto_status, proto_detail, proto_cat = False, detail + " - backend is probably plain HTTP; use an HTTPS deployment or explicit development HTTP mode", cat
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
+            cat = "CONNECTION_TIMEOUT"
+            health_status, health_detail, health_cat = False, f"no HTTP response: {exc}", cat
+        except requests.exceptions.RequestException as exc:
+            health_status, health_detail, health_cat = False, str(exc), "SERVER_ERROR"
+
+        if tls_status is None:
+            if scheme == "https":
+                if health_status:
+                    tls_status, tls_detail = True, "certificate verified for this host"
+                else:
+                    tls_status, tls_detail, tls_cat = False, health_detail, health_cat
+            else:
+                tls_status, tls_detail = None, "plaintext HTTP (development mode) - no TLS"
+        if proto_status is None:
+            if scheme == "http":
+                proto_status, proto_detail = True, "HTTP explicit development mode (unencrypted - LAN/dev only)"
+            elif health_status:
+                proto_status, proto_detail = True, "HTTPS responded as configured"
+            else:
+                proto_status, proto_detail, proto_cat = False, health_detail, health_cat
+
+        results.append(result(2, health_status, health_detail, health_cat))
+        results.append(result(3, proto_status, proto_detail, proto_cat))
+        results.append(result(4, tls_status, tls_detail, tls_cat))
+
+        # --- MEC API availability ---
+        if health_status is False and health_cat in ("CONNECTION_TIMEOUT", "INVALID_SERVER_CERTIFICATE", "HTTP_PROTOCOL_MISMATCH"):
+            results.append(result(5, False, f"skipped ({health_cat})", health_cat))
+        else:
+            try:
+                resp = http_get("/api/mec/")
+                if resp.status_code == 200:
+                    results.append(result(5, True, "GET /api/mec/ -> HTTP 200"))
+                elif resp.status_code == 404:
+                    results.append(result(5, False, "GET /api/mec/ -> HTTP 404 (wrong backend or port?)", "API_ENDPOINT_NOT_FOUND"))
+                else:
+                    results.append(result(5, False, f"GET /api/mec/ -> HTTP {resp.status_code}", "SERVER_ERROR"))
+            except requests.exceptions.SSLError as exc:
+                cat, detail = classify_ssl(exc)
+                results.append(result(5, False, detail, cat))
+            except requests.exceptions.RequestException as exc:
+                results.append(result(5, False, str(exc), "SERVER_ERROR"))
+        return results
 
     def request_pairing_challenge(self, server_url: str) -> Dict[str, Any]:
         """Single-use pairing challenge bound to this client's server IP."""

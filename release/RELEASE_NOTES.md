@@ -3,8 +3,8 @@
 ## Artifact
 
 - `SecureDT_Edge_Agent.exe` — Windows console (CMD) MEC Edge Agent, v1.2.0
-- Size: 25,239,140 bytes
-- SHA-256: `147632e8c679d110aa92538d04c54be1f35648a51dcc28d24889e398bdf5621b`
+- Size: 25,248,086 bytes
+- SHA-256: `a803a2b84d6b7ed460ff3676eee53a1873021308827d09d11e28ee9312e6fb23`
   (see `SHA256SUMS.txt`; verify with `certutil -hashfile SecureDT_Edge_Agent.exe SHA256`)
 - **Unsigned build.** No Authenticode certificate was available for this
   build, so no publisher verification is claimed. Windows SmartScreen /
@@ -49,12 +49,34 @@ under `%USERPROFILE%\SecureDT\<device>\<timestamp>_<task>\` with
 | Reused pairing code / reused challenge rejected | PASS — `tests.test_mec_pairing_security` |
 | Rate limiting after repeated failures (HTTP 429) | PASS — `tests.test_mec_pairing_security` |
 | Challenge required and bound to requesting IP | PASS — `tests.test_mec_pairing_security` |
+| LAN diagnostics before pairing (refused / timeout / protocol mismatch / bad certificate) | PASS — source agent against closed port, unroutable IP, HTTPS→plain-HTTP Django, and untrusted-cert HTTPS server; each classified (`CONNECTION_REFUSED`, `CONNECTION_TIMEOUT`, `HTTP_PROTOCOL_MISMATCH`, `INVALID_SERVER_CERTIFICATE`) and pairing not attempted |
+| Explicit HTTP development mode pairing over LAN | PASS — menu protocol change (DEV confirm) → diagnostics → visible pairing code → registration (PENDING) + heartbeat against HTTP Django on 0.0.0.0:8000; DEVELOPMENT MODE warning shown |
+| Wrong pairing code in dev mode | PASS — rejected, code absent from console output, entered server address retained |
+| No stale server fallback | PASS — entered IP/port/protocol saved immediately and shown in menu header (`Current Server: host:port`, Protocol) across failures |
+| Visible pairing-code input (with optional hide) | PASS — characters visible by default on a terminal; code never logged/echoed to logs |
+| Rebuilt EXE diagnostics smoke test | PASS — built EXE menu [7] correctly reports `CONNECTION_REFUSED` for a closed port |
 | Ctrl+C shutdown | NOT VERIFIED in the automated harness — a synthetic console Ctrl+C cannot be delivered to a piped, console-less subprocess on Windows. The SIGINT handler and clean stop-event path are installed and were verified live on the source agent via the equivalent clean-shutdown request. |
 | Clean-machine (separate Windows 11) install test | NOT DONE — tested on the build/development machine only |
 | Smart App Control / SmartScreen behaviour | NOT TESTED and NOT CLAIMED — unsigned build, expect warnings |
 
 Existing backend suites still pass: `tests.test_mec_pairing_security`,
 `tests.test_mec_task_file`, `tests.test_api_smoke` (26 tests total).
+
+## Linux package (.deb)
+
+- `securedt-edge-agent_1.2.0_all.deb` — Debian/Ubuntu package
+  (Architecture: all, 40,368 bytes), same agent and interactive menu.
+- SHA-256: `8aa81487c5fe90c65d16f669368b8df5e6c54082b6a244d1680532daae599d95`
+  (also in `SHA256SUMS.txt`; build is reproducible — rebuilds are byte-identical).
+- Install: `sudo apt install ./securedt-edge-agent_1.2.0_all.deb`
+  (deps via apt: `python3`, `python3-psutil`, `python3-requests`,
+  `python3-pil`, `python3-numpy`); run `securedt-edge-agent`.
+  See `LINUX_INSTALLATION.md` in the package / repo.
+- Validated: `dpkg-deb --info` accepts the package; extracted contents ran
+  on Kali Linux (Debian) — Linux paths verified (`~/SecureDT` storage,
+  XDG config) and the interactive menu works. A root `dpkg -i` install
+  test was not run (no sudo in the test WSL), and the EXE live-pairing
+  test above was Windows-only.
 
 ## Upgrading the backend
 

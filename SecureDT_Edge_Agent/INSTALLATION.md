@@ -90,6 +90,37 @@ The original detached-background mode still exists for interactive use
 acknowledged heartbeat; stop it with `stop_agent.bat`). `start_agent.bat`
 deliberately uses the visible foreground mode.
 
+## 3a. Connecting over the LAN (development vs production)
+
+The agent asks for diagnostics before pairing (menu **[7] Run Network
+Diagnostics**): IP validation, TCP reachability, backend health,
+protocol, TLS, MEC API — each failure is classified
+(`CONNECTION_TIMEOUT`, `CONNECTION_REFUSED`, `INVALID_SERVER_CERTIFICATE`,
+`HTTP_PROTOCOL_MISMATCH`, …) with a hint. Pairing is not attempted until
+the server is actually reachable.
+
+- **Production:** HTTPS only. Serve Django over TLS with a certificate
+  valid for the address you enter and trusted by the agent PC (or set
+  `REQUESTS_CA_BUNDLE`). Certificate verification is never disabled.
+- **Local development:** the repo `run.bat` already starts Django bound
+  to `0.0.0.0:8000`, or run manually:
+  `python manage.py runserver 0.0.0.0:8000` (development only — plain
+  `runserver` without a host binds `127.0.0.1`, reachable only from the
+  server PC itself). Then explicitly choose **HTTP development mode**
+  in the agent menu ([4] Change Protocol → confirm `DEV`). HTTP is
+  plaintext; never use it on untrusted networks.
+- On the server PC, confirm the address with `ipconfig` and the bind
+  with `netstat -ano | findstr :8000`. On the MEC PC verify reachability
+  first: `Test-NetConnection <server-ip> -Port 8000` should show
+  `TcpTestSucceeded : True` (that checks TCP only, not TLS/pairing).
+- If Windows Firewall blocks the port, allow it narrowly: Windows
+  Defender Firewall → Advanced settings → Inbound Rules → New Rule →
+  Program → the Python executable running Django → TCP 8000 → **Private
+  profile only**. Do not disable the firewall and do not open the port
+  on Public networks.
+- `ALLOWED_HOSTS`: with `DJANGO_DEBUG` on, any host is accepted; in
+  production set `DJANGO_ALLOWED_HOSTS` to your server's hostname/IP.
+
 ## 4. Optional: start at logon via Task Scheduler
 
 Only do this explicitly; nothing creates a scheduled task automatically.

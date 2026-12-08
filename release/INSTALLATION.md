@@ -50,6 +50,34 @@ Press **CTRL+C** in the window to stop cleanly. Credentials are stored
 DPAPI-encrypted in `%LOCALAPPDATA%\SecureDT\EdgeAgent\config.json`;
 logs rotate in `%USERPROFILE%\SecureDT\logs\agent.log`.
 
+## If the connection times out / fails
+
+Use menu **[7] Run Network Diagnostics** first — it pinpoints TCP
+reachability, protocol mismatch, TLS, and API availability with exact
+error categories, and pairing is not attempted until the server answers.
+
+- **Django bound to localhost only:** plain `runserver` listens on
+  `127.0.0.1` — other PCs cannot connect at all. For LAN *development* use
+  `python manage.py runserver 0.0.0.0:8000` (the repo `run.bat` already
+  binds `0.0.0.0`). Confirm with `netstat -ano | findstr :8000` on the
+  server and `Test-NetConnection <server-ip> -Port 8000` on the MEC PC
+  (`TcpTestSucceeded : True` = TCP reachable).
+- **HTTP development mode:** development Django serves plain HTTP. In the
+  agent menu choose **[4] Change Protocol → HTTP** and confirm `DEV` —
+  only on a trusted local network; the agent will show a DEVELOPMENT MODE
+  warning. Production must use HTTPS with a trusted certificate
+  (verification is never disabled). Mis-matched protocol shows up as
+  `HTTP_PROTOCOL_MISMATCH` in diagnostics.
+- **Firewall:** if TCP times out, allow the Python/Django port (8000)
+  through Windows Defender Firewall for the **Private** profile only
+  (Inbound Rule → Program → python.exe → TCP 8000 → Private). Never
+  disable the firewall.
+- The IP/port/protocol you enter are saved immediately and shown in the
+  menu header (`Current Server: <ip>:<port>`) — there is no silent
+  fallback to `127.0.0.1`. Edit them any time with menu options [2]–[4].
+- The pairing code is typed **visibly** by default (you can choose to
+  hide it when prompted); it is never written to logs or stored.
+
 ## Remove
 
 Stop the agent, delete this EXE (and `%USERPROFILE%\SecureDT` and

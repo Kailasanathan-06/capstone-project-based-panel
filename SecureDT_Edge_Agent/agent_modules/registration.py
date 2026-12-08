@@ -14,13 +14,18 @@ from config import normalize_server_url
 _HOSTNAME_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 
 
-def validate_server_input(host: str, port_raw) -> tuple:
-    """Validate a user-entered server host + port; return (https_url, error).
+def validate_server_input(host: str, port_raw, scheme: str = "https") -> tuple:
+    """Validate a user-entered server host + port; return (base_url, error).
 
     Accepts IPv4/IPv6 addresses and DNS hostnames with an explicit TCP
     port. URL schemes, credentials, paths and other arbitrary URL parts are
-    rejected — the agent always connects over verified HTTPS.
+    rejected. ``scheme`` is the explicitly configured protocol: ``https``
+    (production, certificate-verified) or ``http`` (explicit local
+    development mode only — see the interactive menu's protocol option).
     """
+    scheme = (scheme or "https").strip().lower()
+    if scheme not in ("https", "http"):
+        return None, "Protocol must be https (production) or http (explicit development mode)"
     host = (host or "").strip()
     if not host:
         return None, "Server IP address / hostname is empty"
@@ -35,12 +40,12 @@ def validate_server_input(host: str, port_raw) -> tuple:
     try:
         ip = ipaddress.ip_address(host)
         host_part = f"[{host}]" if ip.version == 6 else host
-        return f"https://{host_part}:{port}", None
+        return f"{scheme}://{host_part}:{port}", None
     except ValueError:
         pass
     if len(host) > 253 or not _HOSTNAME_RE.match(host):
         return None, "Server hostname is not valid"
-    return f"https://{host}:{port}", None
+    return f"{scheme}://{host}:{port}", None
 
 
 def prompt_pairing_code_masked(prompt: str = "Enter Pairing Code: ") -> str:
@@ -77,9 +82,27 @@ def prompt_pairing_code_masked(prompt: str = "Enter Pairing Code: ") -> str:
     return input(prompt).strip()
 
 
+def prompt_pairing_code_visible(prompt: str = "Enter Pairing Code: ") -> str:
+    """Read a pairing code with the typed characters visible (default).
+
+    On a real terminal the user is first offered a show/hide choice;
+    answering "n" falls back to masked asterisk input. The code is only
+    returned to the caller — never printed by this function, logged, or
+    included in any message here.
+    """
+    if sys.stdin.isatty():
+        try:
+            choice = input("Show pairing code while typing? [Y/n]: ").strip().lower()
+        except EOFError:
+            raise
+        if choice == "n":
+            return prompt_pairing_code_masked(prompt)
+    return input(prompt).strip()
+
+
 def prompt_server_url(current: str = None) -> str:
     """Ask for the server network IP; keep the last IP on empty input."""
-    default = current or "http://127.0.0.1:8000"
+    default = current or "https://127.0.0.1:8000"
     print("\n" + "=" * 61)
     print(" MEC storage / heartbeat connection uses the SERVER NETWORK IP.")
     print(" Mobile hotspot changes the IP - enter the server's new LAN IP.")

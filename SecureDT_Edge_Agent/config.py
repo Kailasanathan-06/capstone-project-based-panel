@@ -26,13 +26,19 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 ENV_FILE = ROOT / ".env"
 
-APPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-AGENT_HOME = Path(os.environ.get("SECUREDT_AGENT_HOME") or (APPDATA / "SecureDT" / "EdgeAgent"))
+if sys.platform == "win32":
+    APPDATA = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    _DEFAULT_AGENT_HOME = APPDATA / "SecureDT" / "EdgeAgent"
+else:  # Linux (.deb) and other Unix: XDG data home
+    _XDG_DATA = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    APPDATA = _XDG_DATA
+    _DEFAULT_AGENT_HOME = _XDG_DATA / "SecureDT" / "EdgeAgent"
+AGENT_HOME = Path(os.environ.get("SECUREDT_AGENT_HOME") or _DEFAULT_AGENT_HOME)
 CONFIG_FILE = AGENT_HOME / "config.json"
 PID_FILE = AGENT_HOME / "agent.pid"
 SHUTDOWN_FILE = AGENT_HOME / "shutdown.request"
 
-DEFAULT_SERVER_URL = "http://127.0.0.1:8000"
+DEFAULT_SERVER_URL = "https://127.0.0.1:8000"
 PYTHON_MIN = (3, 10)
 PYTHON_MAX_EXCL = (3, 14)  # pinned deps verified on 3.13; see INSTALLATION.md
 
@@ -156,7 +162,9 @@ class AgentConfig:
     heartbeat_interval: int = 10
     request_timeout: int = 15
     storage_root: Path = field(default_factory=lambda: (
-        Path.home() / "SecureDT" if getattr(sys, "frozen", False) else ROOT / "data" / "storage"
+        Path.home() / "SecureDT"
+        if getattr(sys, "frozen", False) or sys.platform.startswith("linux")
+        else ROOT / "data" / "storage"
     ))
     max_retries: int = 5
     base_retry_delay: int = 2
@@ -203,6 +211,14 @@ class AgentConfig:
             self.storage_root = (ROOT / self.storage_root).resolve()
 
     # -- persistence -----------------------------------------------------
+    def _write_config(self, data):
+        CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if sys.platform != "win32":  # tokens are DPAPI-encrypted on Windows;
+            try:  # elsewhere rely on owner-only file permissions
+                os.chmod(CONFIG_FILE, 0o600)
+            except OSError:
+                pass
+
     def save_credentials(self):
         """Persist registration credentials (0600-style user profile dir)."""
         AGENT_HOME.mkdir(parents=True, exist_ok=True)
@@ -215,7 +231,7 @@ class AgentConfig:
             "heartbeat_interval": self.heartbeat_interval,
             "request_timeout": self.request_timeout,
         }
-        CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self._write_config(data)
 
     def save_server_url(self):
         if self.device_id:
@@ -229,7 +245,7 @@ class AgentConfig:
                     data["server_url"] = self.server_url
                 except Exception:
                     pass
-            CONFIG_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            self._write_config(data)
 
     # -- helpers ---------------------------------------------------------
     def get(self, key: str, default=None):

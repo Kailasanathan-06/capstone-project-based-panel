@@ -1,0 +1,19 @@
+[Unit]
+Description=SecureDT MEC Edge Agent
+Documentation=file:/usr/share/doc/securedt-edge-agent/LINUX_INSTALLATION.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/securedt-edge-agent run --foreground
+WorkingDirectory=/opt/securedt-edge-agent
+Environment=PYTHONUNBUFFERED=1
+# Optional overrides (uncomment/edit as needed):
+#Environment=SECUREDT_BACKEND_URL=https://192.168.1.100:8000
+#Environment=SECUREDT_STORAGE_ROOT=%h/SecureDT
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

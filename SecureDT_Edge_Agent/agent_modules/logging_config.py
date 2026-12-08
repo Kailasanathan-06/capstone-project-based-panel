@@ -6,9 +6,13 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Frozen (EXE) builds run from a temp extraction dir: log beside the
-# user's SecureDT data instead so logs survive restarts.
-LOG_DIR = (Path.home() / "SecureDT" / "logs") if getattr(sys, "frozen", False) else ROOT / "logs"
+# Frozen (EXE) builds run from a temp extraction dir, and Linux installs
+# live under /opt: log beside the user's SecureDT data instead.
+LOG_DIR = (
+    (Path.home() / "SecureDT" / "logs")
+    if getattr(sys, "frozen", False) or sys.platform.startswith("linux")
+    else ROOT / "logs"
+)
 LOG_FILE = LOG_DIR / "agent.log"
 
 _SENSITIVE_MARKERS = ("token", "auth", "password", "pairing", "secret")

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SecureDT Edge Agent
+GenericName=SecureDT MEC Edge Agent
+Comment=SecureDT MEC edge agent — enter server IP and pairing code to register
+Exec=/usr/bin/securedt-edge-agent
+Icon=network-server
+Terminal=true
+Categories=Network;Utility;
+Keywords=SecureDT;MEC;edge;agent;
+StartupNotify=false

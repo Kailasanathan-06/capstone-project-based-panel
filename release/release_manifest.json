@@ -15,10 +15,10 @@
     "timestamp_present": false,
     "source": "Get-AuthenticodeSignature"
   },
-  "sha256": "147632e8c679d110aa92538d04c54be1f35648a51dcc28d24889e398bdf5621b",
-  "file_size_bytes": 25239140,
-  "build_date": "2026-12-08T09:41:30.821829+00:00",
-  "manifest_generated_at": "2026-12-08T13:01:50.021287+00:00",
+  "sha256": "a803a2b84d6b7ed460ff3676eee53a1873021308827d09d11e28ee9312e6fb23",
+  "file_size_bytes": 25248086,
+  "build_date": "2026-12-08T13:50:14.542482+00:00",
+  "manifest_generated_at": "2026-12-08T13:50:23.114662+00:00",
   "pe_valid": true,
   "build_environment": {
     "python": "3.13.17",

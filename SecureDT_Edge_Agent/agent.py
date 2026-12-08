@@ -56,7 +56,7 @@ from agent_modules.api_client import ApiClient  # noqa: E402
 from agent_modules.heartbeat import HeartbeatLoop  # noqa: E402
 from agent_modules.logging_config import setup_logging  # noqa: E402
 from agent_modules.registration import (  # noqa: E402
-    prompt_pairing_code_masked,
+    prompt_pairing_code_visible,
     prompt_server_url,
     register_device,
     validate_server_input,
@@ -307,16 +307,95 @@ def _device_info_lines(config) -> list:
     return lines
 
 
+def _server_parts(config):
+    """(scheme, host, port) of the one authoritative saved server URL."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(config.server_url or "")
+    scheme = (parts.scheme or "https").lower()
+    if scheme not in ("https", "http"):
+        scheme = "https"
+    host = parts.hostname or "127.0.0.1"
+    try:
+        port = parts.port or 8000
+    except ValueError:
+        port = 8000
+    return scheme, host, port
+
+
+def _save_server(config, host, port_raw, scheme):
+    """Validate host/port/scheme, save as THE server URL, return (url, error).
+
+    Saved immediately (even if the connection later fails) so the entered
+    address is never lost or silently replaced by a stale default.
+    """
+    url, error = validate_server_input(host, port_raw, scheme)
+    if error:
+        return None, error
+    config.server_url = url
+    config.save_server_url()
+    return url, None
+
+
+def _print_server_config(config):
+    scheme, host, port = _server_parts(config)
+    print("\nSERVER CONFIGURATION")
+    print(f"Server IP: {host}")
+    print(f"Port: {port}")
+    print(f"Protocol: {scheme.upper()}")
+    print(f"Base URL: {config.server_url}")
+    if scheme == "http":
+        print("!! DEVELOPMENT MODE: HTTP sends data in plaintext on this network.")
+        print("!! Use HTTPS for production; never use HTTP over untrusted networks.")
+
+
+def _diagnostic_hint(category: str) -> str:
+    hints = {
+        "CONNECTION_REFUSED": "Nothing is listening at that address/port. Start the backend "
+        "(development: python manage.py runserver 0.0.0.0:8000 - NOT production) and check the port.",
+        "CONNECTION_TIMEOUT": "No answer at all: wrong IP/subnet, server bound to localhost only, "
+        "or a firewall is dropping the connection. On the MEC PC run: Test-NetConnection <ip> -Port <port>.",
+        "DNS_RESOLUTION_FAILED": "The hostname does not resolve. Check the spelling or use the server IP address.",
+        "INVALID_SERVER_CERTIFICATE": "The server TLS certificate is not trusted for this address. "
+        "Install your CA on this PC or set REQUESTS_CA_BUNDLE to your CA bundle, then retry.",
+        "HTTP_PROTOCOL_MISMATCH": "The server speaks the other protocol. Deploy HTTPS (production), "
+        "or explicitly select development HTTP in menu option [4] for local testing only.",
+        "API_ENDPOINT_NOT_FOUND": "Something answered, but /api/mec/ was not found - wrong port or wrong backend.",
+        "SERVER_ERROR": "The backend returned an error - check the Django server console/logs.",
+        "INVALID_SERVER_ADDRESS": "Fix the server address with menu options [2]/[3].",
+    }
+    return hints.get(category, "")
+
+
+def _print_diagnostics(results) -> None:
+    print("\nSERVER CONNECTION DIAGNOSTICS")
+    for i, r in enumerate(results, 1):
+        status = "SKIPPED" if r["status"] is None else ("SUCCESS" if r["status"] else "FAILED")
+        line = f"[{i}] {r['name']:<28} {status}"
+        if r.get("detail"):
+            line += f"  ({r['detail']})"
+        if r["status"] is False and r.get("category"):
+            line += f"  [{r['category']}]"
+        print(line)
+
+
+def _run_diagnostics(agent: EdgeAgent, server_url: str) -> bool:
+    results = agent.api_client.diagnose(server_url)
+    _print_diagnostics(results)
+    failed = [r for r in results if r["status"] is False]
+    if failed:
+        hint = _diagnostic_hint(failed[0].get("category", ""))
+        if hint:
+            print(f"Hint: {hint}")
+        return False
+    return True
+
+
 def _interactive_connect(agent: EdgeAgent) -> None:
     """Menu option 1: collect IP/port/pairing code, register over verified
     HTTPS with a single-use challenge, then run heartbeat + task polling."""
-    import socket as _socket
-    from urllib.parse import urlsplit as _urlsplit
-
     config = agent.config
-    current = _urlsplit(config.server_url or "")
-    default_host = current.hostname or ""
-    default_port = current.port or 8000
+    scheme, default_host, default_port = _server_parts(config)
 
     print("\n--------------------------------------------------------")
     print("              SERVER CONNECTION")
@@ -327,20 +406,18 @@ def _interactive_connect(agent: EdgeAgent) -> None:
     except EOFError:
         print("\nConnection cancelled.")
         return
-    server_url, error = validate_server_input(host, port_raw)
+    server_url, error = _save_server(config, host, port_raw, scheme)
     if error:
-        print(f"[1/5] Validating server address       FAILED: {error}")
+        print(f"Server address validation FAILED: {error}")
         return
-    # DNS resolution check for hostnames (IPs skip this)
-    try:
-        _socket.gethostbyname(_urlsplit(server_url).hostname)
-    except Exception as exc:
-        print(f"[1/5] Validating server address       FAILED ({exc})")
+    _print_server_config(config)
+    if not _run_diagnostics(agent, server_url):
+        print("\nPairing was NOT attempted - the server is unreachable or misconfigured.")
+        print("The entered address above is saved; use menu [2]-[4] to edit it and retry.")
         return
-    print("[1/5] Validating server address       SUCCESS")
 
     try:
-        pairing_code = prompt_pairing_code_masked("Enter Pairing Code: ")
+        pairing_code = prompt_pairing_code_visible("Enter Pairing Code: ")
     except (EOFError, KeyboardInterrupt):
         print("\nConnection cancelled.")
         return
@@ -349,44 +426,41 @@ def _interactive_connect(agent: EdgeAgent) -> None:
         return
 
     print("\nConnecting to SecureDT Server...")
-    ok, detail = agent.api_client.probe_server(server_url)
-    print(f"[2/5] Establishing HTTPS connection   {'SUCCESS' if ok else 'FAILED'}")
-    if not ok:
-        print(f"  {detail}")
-        if "TLS certificate" in detail or "certificate" in detail.lower():
-            print("  The server certificate could not be verified and nothing was sent.")
-            print("  Configure a certificate trusted by this machine for that address")
-            print("  (e.g. install your CA, or set REQUESTS_CA_BUNDLE to your CA bundle),")
-            print("  then retry. Certificate verification is never disabled.")
-        return
-
     challenge = agent.api_client.request_pairing_challenge(server_url)
     if "challenge_id" not in challenge:
-        print(f"[3/5] Validating pairing code         FAILED ({challenge.get('error', 'no challenge')})")
+        pairing_code = ""
+        print(f"[1/3] Validating pairing code         FAILED ({challenge.get('error', 'no challenge')})")
         return
-    print("[3/5] Validating pairing code         SUCCESS")
+    print("[1/3] Validating pairing code         SUCCESS")
 
-    if not agent.register(server_url, pairing_code, challenge_id=challenge["challenge_id"]):
-        print("[4/5] Registering MEC device          FAILED (see log above)")
+    registered = agent.register(server_url, pairing_code, challenge_id=challenge["challenge_id"])
+    pairing_code = ""  # never retain the pairing code after the attempt
+    if not registered:
+        print("[2/3] Registering MEC device          FAILED (see log above)")
         return
-    print("[4/5] Registering MEC device          SUCCESS")
+    print("[2/3] Registering MEC device          SUCCESS")
 
     telemetry = agent.telemetry.collect(server_url=server_url)
     telemetry.update({"current_task": "", "task_count": 0, "agent_version": VERSION, "status": "ONLINE"})
     beat = agent.api_client.heartbeat(telemetry)
     heartbeat_ok = "error" not in beat
-    print(f"[5/5] Starting heartbeat              {'SUCCESS' if heartbeat_ok else 'FAILED'}")
+    print(f"[3/3] Starting heartbeat              {'SUCCESS' if heartbeat_ok else 'FAILED'}")
 
     status = agent.api_client.get_device_status(server_url, config.device_id)
     status_label = status.get("status") or beat.get("status") or ("ONLINE" if heartbeat_ok else "UNKNOWN")
     approval = status.get("approval_status") or beat.get("approval_status") or ""
+    registration = "APPROVED" if approval == "APPROVED" else ("PENDING - awaiting server approval" if approval == "PENDING" else approval or "UNKNOWN")
     print("\n========================================================")
     print("              MEC DEVICE CONNECTED")
     print("========================================================")
-    print(f"Device Name : {config.system_name or _socket.gethostname()}")
-    print(f"Resource ID: {config.device_id}")
-    print(f"Server     : {server_url}")
-    print(f"Status     : {status_label}" + (f" ({approval} - awaiting server approval)" if approval == "PENDING" else ""))
+    print(f"Server     : {_server_parts(config)[1]}")
+    print(f"Device     : {config.device_id}")
+    print(f"Registration: {registration}")
+    print(f"Heartbeat  : {'ACTIVE' if heartbeat_ok else 'FAILED'}")
+    print("Telemetry  : ACTIVE")
+    print(f"Authentication: {'VALID' if heartbeat_ok else 'UNKNOWN'}")
+    print("")
+    print(f"Status     : {status_label}")
     print("\nThe device is now registered with SecureDT.")
     print("\nWaiting for authorized tasks...")
     print("\nPress CTRL+C to stop the agent.")
@@ -404,27 +478,95 @@ def _interactive_status(agent: EdgeAgent) -> None:
     beat_ok = agent.heartbeat.try_once()
     print(f"Status: {'ONLINE (heartbeat acknowledged)' if beat_ok else 'NOT ACKNOWLEDGED'}")
     print(f"Heartbeat: {'ACTIVE' if beat_ok else 'FAILED'}")
+    _scheme, _host, _port = _server_parts(config)
     print(f"Backend: {config.server_url} (latency {telemetry['network_latency']} ms)")
+    print(f"Protocol: {_scheme.upper()}" + ("  (DEVELOPMENT MODE - plaintext HTTP)" if _scheme == "http" else ""))
     print(
         f"Telemetry: ACTIVE (cpu={telemetry['cpu_usage']:.1f}%, ram={telemetry['ram_usage']:.1f}%, "
         f"disk={telemetry['disk_usage']:.1f}%, free={telemetry['available_storage']} GB)"
     )
 
 
+def _change_server_ip(agent: EdgeAgent) -> None:
+    config = agent.config
+    scheme, host, port = _server_parts(config)
+    try:
+        new_host = input(f"Enter new server IP address [{host}]: ").strip() or host
+    except EOFError:
+        return
+    url, error = _save_server(config, new_host, str(port), scheme)
+    if error:
+        print(f"FAILED: {error}")
+        return
+    print("Server IP updated:")
+    _print_server_config(config)
+
+
+def _change_server_port(agent: EdgeAgent) -> None:
+    config = agent.config
+    scheme, host, port = _server_parts(config)
+    try:
+        new_port = input(f"Enter new server port [{port}]: ").strip() or str(port)
+    except EOFError:
+        return
+    url, error = _save_server(config, host, new_port, scheme)
+    if error:
+        print(f"FAILED: {error}")
+        return
+    print("Server port updated:")
+    _print_server_config(config)
+
+
+def _change_protocol(agent: EdgeAgent) -> None:
+    config = agent.config
+    scheme, host, port = _server_parts(config)
+    print(f"Current protocol: {scheme.upper()}")
+    print("  https = production (certificate-verified)")
+    print("  http  = local DEVELOPMENT only (plaintext - never on untrusted networks)")
+    try:
+        choice = input(f"Enter protocol [https/http] [{scheme}]: ").strip().lower() or scheme
+    except EOFError:
+        return
+    if choice not in ("https", "http"):
+        print("FAILED: protocol must be https or http")
+        return
+    if choice == "http" and scheme != "http":
+        print("\n!! DEVELOPMENT MODE WARNING")
+        print("!! HTTP sends the pairing code and all data in PLAINTEXT on this network.")
+        print("!! Only use it on a trusted local network with a development backend.")
+        try:
+            confirm = input("Type DEV to confirm development HTTP: ").strip()
+        except EOFError:
+            return
+        if confirm != "DEV":
+            print("Cancelled - protocol unchanged.")
+            return
+    url, error = _save_server(config, host, str(port), choice)
+    if error:
+        print(f"FAILED: {error}")
+        return
+    print("Protocol updated:")
+    _print_server_config(config)
+
+
 def interactive_menu(agent: EdgeAgent) -> None:
     """Double-click/CMD launch experience: menu -> connect -> run."""
     while True:
-        print("\n========================================================")
-        print("             SecureDT MEC EDGE AGENT")
-        print("             Secure Edge Registration")
-        print("========================================================")
-        print("\nWelcome to SecureDT Edge Agent.\n")
-        device = agent.config.device_id or "not registered"
-        print(f"Current device: {device}   Server: {agent.config.server_url}")
+        scheme, host, port = _server_parts(agent.config)
+        print("\n==================================================")
+        print("          SECUREDT MEC EDGE AGENT")
+        print("==================================================")
+        print(f"\nCurrent Server: {host}:{port}")
+        print(f"Protocol: {scheme.upper()}" + ("  (DEVELOPMENT MODE - plaintext HTTP)" if scheme == "http" else ""))
+        print(f"Device: {agent.config.device_id or 'NOT REGISTERED'}")
         print("\n[1] Connect to SecureDT Server")
-        print("[2] View Device Information")
-        print("[3] Check Connection Status")
-        print("[4] Exit")
+        print("[2] Change Server IP")
+        print("[3] Change Server Port")
+        print("[4] Change Protocol")
+        print("[5] View Device Information")
+        print("[6] Check Connection Status")
+        print("[7] Run Network Diagnostics")
+        print("[8] Exit")
         try:
             choice = input("\nSelect an option: ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -436,16 +578,24 @@ def interactive_menu(agent: EdgeAgent) -> None:
             except KeyboardInterrupt:
                 print("\nAgent stopped.")
         elif choice == "2":
+            _change_server_ip(agent)
+        elif choice == "3":
+            _change_server_port(agent)
+        elif choice == "4":
+            _change_protocol(agent)
+        elif choice == "5":
             print("\nDEVICE INFORMATION")
             for line in _device_info_lines(agent.config):
                 print(line)
-        elif choice == "3":
+        elif choice == "6":
             _interactive_status(agent)
-        elif choice == "4":
+        elif choice == "7":
+            _run_diagnostics(agent, agent.config.server_url)
+        elif choice == "8":
             print("Exiting.")
             return
         else:
-            print("Invalid option - choose 1, 2, 3 or 4.")
+            print("Invalid option - choose 1 to 8.")
 
 
 def _resolve_server_url(args, config) -> str:
@@ -473,7 +623,7 @@ def _resolve_pairing_code(args, config) -> str:
         return config.pairing_code
     try:
         if sys.stdin.isatty():
-            return prompt_pairing_code_masked("Pairing code: ")
+            return prompt_pairing_code_visible("Pairing code: ")
     except (EOFError, OSError, KeyboardInterrupt):
         return ""
     return ""

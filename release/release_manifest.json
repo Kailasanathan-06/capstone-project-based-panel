@@ -34,7 +34,7 @@
     "urllib3": "2.7.0",
     "certifi": "2026.2.25"
   },
-  "defender_scan": "not_run_by_generator - run scripts/verify_windows_release.ps1 and record the result",
+  "defender_scan": "clean - Microsoft Defender custom scan (MpCmdRun -ScanType 3 -DisableRemediation) found no threats, exit code 0, on 2026-12-08T02:57:17.286856+00:00; no SecureDT_Edge_Agent detections recorded. Note: clean scan does not equal Smart App Control trust - publisher signature is still required.",
   "smart_app_control": "not_guaranteed_by_signature_or_scan; requires trusted-CA signature + Microsoft reputation",
   "source_paths": [
     "dist/SecureDT_Edge_Agent.exe",

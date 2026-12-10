@@ -1,45 +1,45 @@
 {
-  "application": "SecureDT MEC Edge Agent",
-  "filename": "SecureDT_Edge_Agent.exe",
-  "version": "1.3.0",
-  "description": "SecureDT MEC edge agent: guided server connection, one-time pairing-code registration, verified heartbeat/telemetry, and authorized dataset task processing.",
-  "publisher_display_name": "SecureDT Project",
-  "publisher_identity": "none - unsigned build; 'SecureDT Project' appears only in the version resource and is NOT a verified Authenticode publisher",
-  "signature_status": "UNSIGNED (NotSigned)",
-  "release_classification": "unsigned development build - SmartScreen and Smart App Control may block execution",
-  "authenticode": {
-    "status": "NotSigned",
-    "signer": null,
-    "issuer": null,
-    "certificate_not_after": null,
-    "timestamp_present": false,
-    "source": "Get-AuthenticodeSignature"
-  },
-  "sha256": "6c52705d3face482e07c7a473716f0e164521d26013a01876745cc116ffb3c0f",
-  "file_size_bytes": 34139286,
-  "build_date": "2026-12-10T08:02:53Z",
-  "manifest_generated_at": "2026-12-10T08:02:53Z",
-  "pe_valid": true,
-  "build_environment": {
-    "python": "3.13.17",
-    "platform": "Windows-11-10.0.26300-SP0",
-    "pyinstaller": "6.19.0"
-  },
-  "dependency_versions": {
-    "psutil": "7.1.3",
-    "requests": "2.32.5",
-    "Pillow": "11.1.0",
-    "numpy": "2.2.1",
-    "pyinstaller": "6.19.0",
-    "urllib3": "2.7.0",
-    "certifi": "2026.2.25",
-    "charset-normalizer": "3.4.4",
-    "idna": "3.10"
-  },
-  "defender_scan": "not_run_by_generator - run scripts/verify_windows_release.ps1 and record the result",
-  "smart_app_control": "not_guaranteed_by_signature_or_scan; requires trusted-CA signature + Microsoft reputation",
-  "source_paths": [
-    "dist/SecureDT_Edge_Agent.exe",
-    "release/SecureDT_Edge_Agent.exe"
-  ]
+    "application":  "SecureDT MEC Edge Agent",
+    "filename":  "SecureDT_Edge_Agent.exe",
+    "version":  "1.3.1",
+    "description":  "SecureDT MEC edge agent: 7-stage connection diagnostics with bounded TCP retries, one-time pairing-code registration, verified heartbeat/telemetry, and authorized dataset task processing.",
+    "publisher_display_name":  "SecureDT Project",
+    "publisher_identity":  "none - unsigned build; \u0027SecureDT Project\u0027 appears only in the version resource and is NOT a verified Authenticode publisher",
+    "signature_status":  "UNSIGNED (NotSigned)",
+    "release_classification":  "unsigned development build - SmartScreen and Smart App Control may block execution",
+    "authenticode":  {
+                         "status":  "NotSigned",
+                         "signer":  null,
+                         "issuer":  null,
+                         "certificate_not_after":  null,
+                         "timestamp_present":  false,
+                         "source":  "Get-AuthenticodeSignature"
+                     },
+    "sha256":  "d60bc411f17d7373b47aa00fd85a6adcee559491a3e99b0514edabfa21870547",
+    "file_size_bytes":  34145589,
+    "build_date":  "2026-12-10T12:04:13Z",
+    "manifest_generated_at":  "2026-12-10T12:04:13Z",
+    "pe_valid":  true,
+    "build_environment":  {
+                              "python":  "3.13.17",
+                              "platform":  "Windows-11-10.0.26300-SP0",
+                              "pyinstaller":  "6.19.0"
+                          },
+    "dependency_versions":  {
+                                "psutil":  "7.1.3",
+                                "requests":  "2.32.5",
+                                "Pillow":  "11.1.0",
+                                "numpy":  "2.2.1",
+                                "pyinstaller":  "6.19.0",
+                                "urllib3":  "2.7.0",
+                                "certifi":  "2026.2.25",
+                                "charset-normalizer":  "3.4.4",
+                                "idna":  "3.10"
+                            },
+    "defender_scan":  "not_run_by_generator - run scripts/verify_windows_release.ps1 and record the result",
+    "smart_app_control":  "not_guaranteed_by_signature_or_scan; requires trusted-CA signature + Microsoft reputation",
+    "source_paths":  [
+                         "dist/SecureDT_Edge_Agent.exe",
+                         "release/SecureDT_Edge_Agent.exe"
+                     ]
 }

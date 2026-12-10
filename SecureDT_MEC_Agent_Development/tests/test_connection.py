@@ -49,11 +49,11 @@ class _FakeSocket:
 
 
 class ConnectionChecksTests(unittest.TestCase):
-    def test_all_five_checks_pass(self):
+    def test_all_seven_checks_pass(self):
         client = _FakeClient()
         with mock.patch("agent_modules.connection.socket.create_connection", return_value=_FakeSocket()):
             report = run_connection_checks(client, "https://192.168.1.25:8000")
-        self.assertEqual(len(report.results), 5)
+        self.assertEqual(len(report.results), 7)
         self.assertTrue(report.ok)
         self.assertEqual(report.challenge.get("challenge_id"), "chal-1")
 
@@ -61,9 +61,22 @@ class ConnectionChecksTests(unittest.TestCase):
         client = _FakeClient()
         report = run_connection_checks(client, "https://bad host:99999")
         self.assertFalse(report.ok)
-        self.assertEqual(len(report.results), 5)
+        self.assertEqual(len(report.results), 7)
         self.assertFalse(report.results[0]["ok"])
         self.assertTrue(all(r["skipped"] for r in report.results[1:]))
+
+    def test_tcp_failure_retries_then_skips(self):
+        client = _FakeClient()
+        with mock.patch(
+            "agent_modules.connection.socket.create_connection",
+            side_effect=TimeoutError("timed out"),
+        ) as connect:
+            with mock.patch("agent_modules.connection.time.sleep"):
+                report = run_connection_checks(client, "https://192.168.1.25:8000")
+        self.assertFalse(report.ok)
+        self.assertEqual(connect.call_count, 3)
+        self.assertEqual(report.error_category, "CONNECTION_TIMEOUT")
+        self.assertEqual(len(report.results), 7)
 
 
 if __name__ == "__main__":

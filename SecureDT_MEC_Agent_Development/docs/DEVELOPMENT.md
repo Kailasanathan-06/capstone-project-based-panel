@@ -8,7 +8,7 @@ config.py                    layered config + DPAPI credential storage
 version.py                   product/version constants (single source)
 agent_modules/
   api_client.py              authenticated HTTP client + task-file transfer
-  connection.py              five-stage connection checks
+  connection.py              seven-stage connection checks (with TCP retries)
   pairing.py                 visible pairing-code entry/validation
   registration.py            server address validation + registration
   heartbeat.py               periodic heartbeat loop

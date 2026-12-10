@@ -1,2 +1,2 @@
-6c52705d3face482e07c7a473716f0e164521d26013a01876745cc116ffb3c0f  SecureDT_Edge_Agent.exe
+d60bc411f17d7373b47aa00fd85a6adcee559491a3e99b0514edabfa21870547  SecureDT_Edge_Agent.exe
 8aa81487c5fe90c65d16f669368b8df5e6c54082b6a244d1680532daae599d95  securedt-edge-agent_1.2.0_all.deb

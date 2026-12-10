@@ -5,7 +5,7 @@ workstation or edge node to the server with a one-time pairing code, then sends
 verified heartbeats/telemetry and processes assigned medical-image dataset
 tasks.
 
-Version: **1.3.0**  •  Executable: `SecureDT_Edge_Agent.exe`
+Version: **1.3.1**  •  Executable: `SecureDT_Edge_Agent.exe`
 
 ## Quick start
 
@@ -18,8 +18,8 @@ On first run:
 
 1. Choose **[2] Change Server Address** and enter the backend IP, port, and
    protocol (HTTPS recommended; HTTP only on a trusted LAN).
-2. Choose **[1] Connect to Server**. Five checks run: address, connectivity,
-   backend health, MEC API, and pairing session.
+2. Choose **[1] Connect to Server**. Seven checks run: address, local network/subnet, TCP (up to 3 attempts),
+   backend health, MEC API, protocol, and pairing session.
 3. When prompted, type the temporary **pairing code** shown in the SecureDT
    dashboard (visible input, one-time use).
 4. The REGISTRATION block shows the assigned **MEC device ID**, approval

@@ -27,7 +27,7 @@
 1. `[2] Change Server Address` → enter server IP or hostname, port, protocol.
    - Use **HTTPS** for any non-local network. HTTP is plaintext and only for
      trusted LAN/development use.
-2. `[1] Connect to Server` → the agent runs five checks and then asks for the
+2. `[1] Connect to Server` → the agent runs seven checks (address, local network/subnet, TCP with up to 3 attempts, backend health, MEC API, HTTP/HTTPS protocol, pairing session) and then asks for the
    pairing code shown on the dashboard.
 3. Approve the device in the SecureDT **MEC Infrastructure** panel. Until then
    the agent reports `PENDING APPROVAL` and receives no tasks.
@@ -40,6 +40,22 @@
 - Datasets/results: `%USERPROFILE%\SecureDT` by default
   (override with `SECUREDT_STORAGE_ROOT`).
 
+## If the server cannot be reached
+
+On the server machine:
+
+1. Start the backend with `run_lan_server.bat` (binds `0.0.0.0:8000` and
+   prints the LAN IPv4 address to use in the agent).
+2. If another computer still cannot connect, run
+   `powershell -ExecutionPolicy Bypass -File scripts\diagnose_lan_server.ps1`
+   and check that the listener shows `0.0.0.0` (not `127.0.0.1`).
+3. Once, as Administrator, allow the port for the local subnet:
+   `powershell -ExecutionPolicy Bypass -File scripts\allow_lan_port_8000.ps1`
+   (the firewall stays enabled; the port is not exposed to the internet).
+
+On the agent machine, make sure it is on the same Wi-Fi/LAN, no VPN
+(e.g. the `vgate0` tunnel) is routing the traffic, and the server's DHCP
+address has not changed.
 ## Uninstall
 
 Stop the agent, then remove the EXE and (optionally) the `%USERPROFILE%\SecureDT`

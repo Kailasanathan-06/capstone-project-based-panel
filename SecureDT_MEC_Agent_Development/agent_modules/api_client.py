@@ -98,6 +98,7 @@ class ApiClient:
         except ValueError:
             port = 0
         http_timeout = self.config.get("request_timeout", 15)
+        connect_timeout = self.config.get("connect_timeout", 10)
 
         _url, error = validate_server_input(host, str(port), scheme)
         if error:
@@ -110,7 +111,7 @@ class ApiClient:
         tcp_category = ""
         start = time.perf_counter()
         try:
-            with socket.create_connection((host, port), timeout=5):
+            with socket.create_connection((host, port), timeout=connect_timeout):
                 latency_ms = round((time.perf_counter() - start) * 1000, 1)
             results.append(result(1, True, f"TCP connect to {host}:{port} succeeded ({latency_ms} ms)"))
         except socket.gaierror as exc:
@@ -121,7 +122,7 @@ class ApiClient:
             results.append(result(1, False, f"connection refused by {host}:{port} (nothing listening there)", tcp_category))
         except (socket.timeout, TimeoutError):
             tcp_category = "CONNECTION_TIMEOUT"
-            results.append(result(1, False, f"TCP connect to {host}:{port} timed out after 5s", tcp_category))
+            results.append(result(1, False, f"TCP connect to {host}:{port} timed out after {connect_timeout}s", tcp_category))
         except OSError as exc:
             tcp_category = "CONNECTION_TIMEOUT" if "timed out" in str(exc).lower() else "CONNECTION_REFUSED"
             results.append(result(1, False, str(exc), tcp_category))

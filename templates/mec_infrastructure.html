@@ -191,6 +191,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'js/app.js' %}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const regModal = document.getElementById('register-mec-modal');
@@ -300,10 +301,10 @@ document.addEventListener('DOMContentLoaded', () => {
         (mec.current_task?'<div style="background:var(--color-bg-card);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);margin-bottom:var(--space-3);font-size:var(--font-size-xs);"><span style="color:var(--color-text-muted);">Current Task: </span><code style="color:var(--color-primary);">'+mec.current_task+'</code></div>':'')+
         '<div class="mec-last-seen">'+(mec.is_online?'Last heartbeat: Just now':'Last seen: '+timeAgo(mec.last_seen))+(mec.hostname?' | Host: '+mec.hostname:'')+'</div>'+
         '<div class="mec-footer">'+
-          '<button class="btn btn-secondary btn-sm" style="flex:1;" onclick="showMECDetail(''+mec.device_id+'')">'+
+          '<button class="btn btn-secondary btn-sm" style="flex:1;" onclick="showMECDetail(\''+mec.device_id+'\')">'+
             '<svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Details'+
           '</button>'+
-          (!mec.is_approved?'<button class="btn btn-primary btn-sm" onclick="approveMEC(''+mec.device_id+'')">Approve</button>':(!mec.is_online?'<button class="btn btn-danger btn-sm" onclick="revokeMEC(''+mec.device_id+'')">Revoke</button>':''))+
+          (!mec.is_approved?'<button class="btn btn-primary btn-sm" onclick="approveMEC(\''+mec.device_id+'\')">Approve</button>':(!mec.is_online?'<button class="btn btn-danger btn-sm" onclick="revokeMEC(\''+mec.device_id+'\')">Revoke</button>':''))+
         '</div>'+
       '</article>';
     }).join('');
@@ -313,10 +314,21 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const mecs = await SecureDT.api('/mec/');
       const connected = mecs.filter(m=>m.is_online && m.is_approved && !m.is_revoked);
-      renderMECGrid(connected);
+      // Pending approvals first: a grid/summary error must never hide the queue.
       renderPendingApprovals(mecs);
+      renderMECGrid(connected);
       updateSummary(mecs, connected);
-    } catch(err) { console.error('Failed to load MECs:', err); }
+    } catch(err) {
+      console.error('Failed to load MECs:', err);
+      // Surface the failure in the approval section instead of failing silently.
+      const section=document.getElementById('pending-approval-section');
+      const list=document.getElementById('pending-approval-list');
+      if (section && list) {
+        section.style.display='block';
+        list.textContent='Failed to load MECs: '+(err && err.message ? err.message : err)+' - click Refresh to retry.';
+      }
+      if (window.SecureDT) SecureDT.showToast('Failed to load MECs: '+(err && err.message ? err.message : err), 'error');
+    }
   }
 
   window.showMECDetail = async (deviceId) => {

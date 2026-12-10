@@ -27,7 +27,12 @@ from config import CONFIG_FILE, AgentConfig
 from version import PRODUCT_NAME, VERSION
 from agent_modules import network_monitor, storage
 from agent_modules.api_client import ApiClient
-from agent_modules.connection import run_connection_checks
+from agent_modules.connection import (
+    TOTAL_STEPS,
+    interface_summary,
+    local_ipv4_networks,
+    run_connection_checks,
+)
 from agent_modules.heartbeat import HeartbeatLoop
 from agent_modules.logging_config import setup_logging
 from agent_modules.pairing import MAX_ATTEMPTS, normalize_code, prompt_visible
@@ -107,8 +112,22 @@ class AgentApp:
         print(f"  Port       : {port_display}")
         print(f"  Protocol   : {proto_display}")
         print(f"  Status     : {status_display}")
+        if host and host not in ("(not configured)",) and not _is_loopback(host):
+            if not self._host_on_local_subnet(host):
+                print("  [!] Server is not on a local subnet - network changed, or a VPN")
+                print("      (e.g. the vgate0 tunnel) may be routing this traffic.")
         print(THIN)
         print()
+
+    @staticmethod
+    def _host_on_local_subnet(host):
+        import ipaddress
+
+        try:
+            target = ipaddress.ip_address(host)
+        except ValueError:
+            return True  # hostname: resolution is checked during Connect
+        return any(target in net for _name, _ip, _mask, net in local_ipv4_networks())
 
     def menu(self):
         print("[1] Connect to Server")
@@ -168,6 +187,52 @@ class AgentApp:
         print()
 
     # -- option 1: connect -------------------------------------------------
+    def _run_checks(self):
+        def progress(result):
+            if result["skipped"]:
+                label = SKIP
+            elif result["ok"] and result["warn"]:
+                label = "[WARN]"
+            elif result["ok"]:
+                label = OK
+            else:
+                label = FAIL
+            name = result["name"]
+            dots = "." * max(3, 48 - len(name))
+            print(f"  [{result['step']}/{TOTAL_STEPS}] {name} {dots} {label}")
+            for line in str(result.get("detail") or "").splitlines():
+                if line.strip():
+                    print(f"         {line}")
+        return run_connection_checks(self.api_client, self.config.server_url, progress=progress)
+
+    def _connection_failed_menu(self, report):
+        scheme, host, port = _server_parts(self.config.server_url)
+        target = f"{host}:{port}" if host and port else (self.config.server_url or "(not set)")
+        category = report.error_category or "CONNECTION_FAILED"
+        print()
+        print("CONNECTION FAILED")
+        print(THIN)
+        print(f"  Server: {target}")
+        print(f"  Error : {category}")
+        failing = report.failing_step
+        if failing and failing.get("detail"):
+            print(f"  Detail: {failing['detail'].splitlines()[-1]}")
+        print(THIN)
+        print("  Check:")
+        print("  1. Is Django running?")
+        print("  2. Is the server IP correct?")
+        print("  3. Is Django listening on 0.0.0.0?  (python manage.py runserver 0.0.0.0:8000)")
+        print("  4. Is port 8000 accessible?  (netstat -ano | findstr :8000)")
+        print("  5. Are both computers on the same reachable network? (VPN/split tunnel?)")
+        print("  6. Is Windows Firewall allowing the connection? (Private/Public profile)")
+        print()
+        print("  [1] Retry   [2] Change Server IP   [3] Change Port   [4] Run Diagnostics   [5] Exit")
+        try:
+            choice = input("  Select: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return "exit"
+        return {"1": "retry", "2": "server", "3": "server", "4": "diagnostics", "5": "exit"}.get(choice, "retry")
+
     def connect_flow(self):
         clear_screen()
         self.header()
@@ -180,30 +245,33 @@ class AgentApp:
             if not self.change_server_flow(embedded=True):
                 return
 
-        scheme, host, port = _server_parts(self.config.server_url)
-        device_name = self.config.system_name or socket.gethostname()
-        print(f"  Server       : {self.config.server_url}")
-        print(f"  Device Name  : {device_name}")
-        print(THIN)
-        print()
-
-        def progress(result):
-            name = result["name"]
-            label = OK if result["ok"] else (SKIP if result["skipped"] else FAIL)
-            dots = "." * max(3, 46 - len(name))
-            print(f"  [{result['step']}/5] {name} {dots} {label}")
-            if not result["ok"] and not result["skipped"]:
-                print(f"         -> {result['detail']}")
-
-        report = run_connection_checks(self.api_client, self.config.server_url, progress=progress)
-        if not report.ok:
+        while True:
+            scheme, host, port = _server_parts(self.config.server_url)
+            device_name = self.config.system_name or socket.gethostname()
+            print(f"  Server       : {self.config.server_url}")
+            print(f"  Device Name  : {device_name}")
+            print(THIN)
             print()
-            print("  Connection could not be established. Fix the item marked [FAIL] and retry.")
-            print("  Tip: option [3] Network Diagnostics gives a detailed breakdown.")
-            self.tail()
-            return
-        print()
 
+            report = self._run_checks()
+            if report.ok:
+                break
+
+            action = self._connection_failed_menu(report)
+            if action == "exit":
+                return
+            if action == "diagnostics":
+                self.diagnostics_flow()
+            elif action == "server":
+                if not self.change_server_flow(embedded=True):
+                    return
+            clear_screen()
+            self.header()
+            print()
+            print("CONNECT TO SERVER")
+            print(THIN)
+
+        print()
         already = self.config.is_registered()
         if already and self._verify_and_show():
             self.monitoring_flow()
@@ -295,6 +363,10 @@ class AgentApp:
         print("NETWORK DIAGNOSTICS")
         print(THIN)
         print(f"  Target: {self.config.server_url}")
+        print(THIN)
+        print("  Local IPv4 interfaces:")
+        for line in interface_summary().split(", "):
+            print(f"    {line}")
         print(THIN)
         results = self.api_client.diagnose(self.config.server_url)
         for item in results:

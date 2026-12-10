@@ -27,7 +27,7 @@
 1. `[2] Change Server Address` → enter server IP or hostname, port, protocol.
    - Use **HTTPS** for any non-local network. HTTP is plaintext and only for
      trusted LAN/development use.
-2. `[1] Connect to Server` → the agent runs five checks and then asks for the
+2. `[1] Connect to Server` → the agent runs seven checks and then asks for the
    pairing code shown on the dashboard.
 3. Approve the device in the SecureDT **MEC Infrastructure** panel. Until then
    the agent reports `PENDING APPROVAL` and receives no tasks.

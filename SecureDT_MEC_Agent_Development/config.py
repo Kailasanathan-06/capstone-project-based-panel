@@ -52,6 +52,8 @@ _ENV_MAP = {
     "SECUREDT_STORAGE_ROOT": "storage_root",
     "SECUREDT_HEARTBEAT_INTERVAL": "heartbeat_interval",
     "SECUREDT_TIMEOUT_SECONDS": "request_timeout",
+    "SECUREDT_CONNECT_TIMEOUT": "connect_timeout",
+    "SECUREDT_TCP_RETRIES": "tcp_retries",
     "SECUREDT_SYSTEM_NAME": "system_name",
     "SECUREDT_PAIRING_CODE": "pairing_code",
 }
@@ -158,9 +160,12 @@ class AgentConfig:
     system_name: str = None
     expected_device_id: str = None
     pairing_code: str = None
-    agent_version: str = "1.3.0"
+    agent_version: str = "1.3.1"
     heartbeat_interval: int = 10
     request_timeout: int = 15
+    connect_timeout: int = 10
+    tcp_retries: int = 3
+    retry_delay: float = 1.5
     storage_root: Path = field(default_factory=lambda: Path.home() / "SecureDT")
     max_retries: int = 5
     base_retry_delay: int = 2
@@ -201,6 +206,18 @@ class AgentConfig:
             self.request_timeout = int(self.request_timeout)
         except (TypeError, ValueError):
             self.request_timeout = 15
+        try:
+            self.connect_timeout = int(self.connect_timeout)
+        except (TypeError, ValueError):
+            self.connect_timeout = 10
+        try:
+            self.tcp_retries = max(1, min(3, int(self.tcp_retries)))
+        except (TypeError, ValueError):
+            self.tcp_retries = 3
+        try:
+            self.retry_delay = float(self.retry_delay)
+        except (TypeError, ValueError):
+            self.retry_delay = 1.5
         if self.storage_root and not isinstance(self.storage_root, Path):
             self.storage_root = Path(str(self.storage_root)).expanduser()
         if not self.storage_root.is_absolute():

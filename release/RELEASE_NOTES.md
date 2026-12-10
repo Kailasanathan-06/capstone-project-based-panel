@@ -76,7 +76,7 @@ by making the connection flow diagnostic and tolerant of transient loss.
 ## Artifacts and SHA-256
 
 ```
-d60bc411f17d7373b47aa00fd85a6adcee559491a3e99b0514edabfa21870547  SecureDT_Edge_Agent.exe
+b26f45a97db20e5f927b8a99c45989aad23bb1fab094bb3ac5b3e46ed82f8cbc  SecureDT_Edge_Agent.exe
 ```
 
 `DEVELOPMENT_SOURCE.zip` checksum is listed in `SHA256SUMS.txt`.

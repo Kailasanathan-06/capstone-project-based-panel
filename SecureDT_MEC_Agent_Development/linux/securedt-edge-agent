@@ -1,0 +1,5 @@
+#!/bin/sh
+# SecureDT MEC Edge Agent launcher (installed as /usr/bin/securedt-edge-agent).
+# With no arguments on a terminal this opens the interactive CMD-style menu:
+# enter the server IP/port and pairing code to register and connect.
+exec /usr/bin/python3 /opt/securedt-edge-agent/agent.py "$@"

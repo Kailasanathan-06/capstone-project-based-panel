@@ -1029,8 +1029,8 @@ def _edge_agent_deb_path():
     """Canonical Linux .deb artifact (dist/, then release/)."""
     base_dir = Path(settings.BASE_DIR)
     for candidate in (
-        base_dir / "dist" / "securedt-edge-agent_1.2.0_all.deb",
-        base_dir / "release" / "securedt-edge-agent_1.2.0_all.deb",
+        base_dir / "dist" / "securedt-edge-agent_1.3.1_all.deb",
+        base_dir / "release" / "securedt-edge-agent_1.3.1_all.deb",
     ):
         if candidate.exists():
             return candidate

@@ -15,10 +15,10 @@
                          "timestamp_present":  false,
                          "source":  "Get-AuthenticodeSignature"
                      },
-    "sha256":  "d60bc411f17d7373b47aa00fd85a6adcee559491a3e99b0514edabfa21870547",
-    "file_size_bytes":  34145589,
-    "build_date":  "2026-12-10T12:04:13Z",
-    "manifest_generated_at":  "2026-12-10T12:04:13Z",
+    "sha256":  "b26f45a97db20e5f927b8a99c45989aad23bb1fab094bb3ac5b3e46ed82f8cbc",
+    "file_size_bytes":  34145365,
+    "build_date":  "2026-12-10T16:03:31Z",
+    "manifest_generated_at":  "2026-12-10T16:03:31Z",
     "pe_valid":  true,
     "build_environment":  {
                               "python":  "3.13.17",
@@ -41,5 +41,8 @@
     "source_paths":  [
                          "dist/SecureDT_Edge_Agent.exe",
                          "release/SecureDT_Edge_Agent.exe"
-                     ]
+                     ],
+    "deb_filename":  "securedt-edge-agent_1.3.1_all.deb",
+    "deb_sha256":  "18f3810e63d9666998d1abd225ba18cdf665c01d24a63462bce693e825f868d7",
+    "deb_file_size_bytes":  36214
 }

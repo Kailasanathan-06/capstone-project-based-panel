@@ -187,7 +187,7 @@
 </div>
 
 <!-- MEC Detail Modal -->
-<div id="mec-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" style="display:none;">
+<div id="mec-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" style="display:none;z-index:1100;">
   <div class="modal-backdrop" tabindex="-1"></div>
   <div class="modal-content" style="max-width:640px;max-height:80vh;overflow-y:auto;">
     <div class="modal-header">
@@ -284,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const container=document.getElementById('mec-grid');
     if (!container) return;
     if (!mecs.length) {
-      container.innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--color-text-muted);padding:var(--space-12);"><p>No connected MEC server yet. Connect another system with the Edge Agent EXE + pairing code, then approve it above.</p></div>';
+      container.innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--color-text-muted);padding:var(--space-12);"><p>No MEC servers yet. Connect another system with the Edge Agent EXE + pairing code, then approve it above.</p></div>';
       return;
     }
     container.innerHTML = mecs.map(mec => {
@@ -294,7 +294,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return '<article class="mec-card '+(mec.is_online?'':'offline')+'" role="listitem" data-mec-id="'+mec.device_id+'">'+
         '<div class="mec-header">'+
           '<div style="display:flex;align-items:center;gap:var(--space-2);">'+
-            '<div class="mec-status-dot"></div>'+
+            '<div class="mec-status-dot" style="background:'+(!mec.is_approved?'var(--color-warning)':(mec.is_online?'var(--color-success)':'var(--color-danger)'))+';"></div>'+
             '<span class="mec-id">'+mec.device_id+'</span>'+
           '</div>'+
           (!mec.is_approved?'<span class="badge badge-warning" style="font-size:.65rem;">PENDING</span>':(mec.is_online?'<span class="badge badge-success" style="font-size:.65rem;">ONLINE</span>':'<span class="badge badge-danger" style="font-size:.65rem;">OFFLINE</span>'))+
@@ -312,8 +312,8 @@ document.addEventListener('DOMContentLoaded', () => {
         (mec.current_task?'<div style="background:var(--color-bg-card);border-radius:var(--radius-md);padding:var(--space-2) var(--space-3);margin-bottom:var(--space-3);font-size:var(--font-size-xs);"><span style="color:var(--color-text-muted);">Current Task: </span><code style="color:var(--color-primary);">'+mec.current_task+'</code></div>':'')+
         '<div class="mec-last-seen">'+(mec.is_online?'Last heartbeat: Just now':'Last seen: '+timeAgo(mec.last_seen))+(mec.hostname?' | Host: '+mec.hostname:'')+'</div>'+
         '<div class="mec-footer">'+
-          '<button class="btn btn-secondary btn-sm" style="flex:1;" onclick="showMECDetail(\''+mec.device_id+'\')">'+
-            '<svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg> Details'+
+          '<button type="button" class="btn btn-secondary btn-sm" style="flex:1;" onclick="showMECDetail(\''+mec.device_id+'\')">'+
+            '<svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg> Details'+
           '</button>'+
           (!mec.is_approved?'<button class="btn btn-primary btn-sm" onclick="approveMEC(\''+mec.device_id+'\')">Approve</button>':(!mec.is_online?'<button class="btn btn-danger btn-sm" onclick="revokeMEC(\''+mec.device_id+'\')">Revoke</button>':''))+
         '</div>'+
@@ -327,7 +327,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const connected = mecs.filter(m=>m.is_online && m.is_approved && !m.is_revoked);
       // Pending approvals first: a grid/summary error must never hide the queue.
       renderPendingApprovals(mecs);
-      renderMECGrid(connected);
+      // Grid shows every non-revoked node (pending as well as approved
+      // online/offline) so an approved MEC never "disappears" or looks pending.
+      renderMECGrid(mecs.filter(m=>!m.is_revoked));
       updateSummary(mecs, connected);
     } catch(err) {
       console.error('Failed to load MECs:', err);
@@ -343,31 +345,50 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.showMECDetail = async (deviceId) => {
+    const content = document.getElementById('mec-detail-content');
+    const title = document.getElementById('detail-modal-title');
+    const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     try {
-      const mec = await SecureDT.api('/mec/'+deviceId+'/');
-      const heartbeats = await SecureDT.api('/mec/heartbeats/?mec_id='+deviceId).catch(()=>[]);
-      const content = document.getElementById('mec-detail-content');
+      if (title) title.textContent = 'MEC Node Details - ' + deviceId;
+      if (content) content.innerHTML = '<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">Loading details for ' + escHtml(deviceId) + '...</p>';
+      openModal(detModal);  // open first: any later failure still shows an explanation
+      const mec = await SecureDT.api('/mec/' + deviceId + '/');
+      if (!mec || typeof mec !== 'object') throw new Error('No detail data returned (session expired? please refresh and try again)');
+      let heartbeats = [];
+      try {
+        const hb = await SecureDT.api('/mec/heartbeats/?mec_id=' + encodeURIComponent(deviceId));
+        heartbeats = Array.isArray(hb) ? hb : (hb && Array.isArray(hb.results) ? hb.results : []);
+      } catch (e) { heartbeats = []; }
       if (!content) return;
+      const statusText = mec.is_revoked ? 'Revoked' : (!mec.is_approved ? 'Pending Approval' : (mec.is_online ? 'Online' : 'Offline'));
+      const statusClass = mec.is_online && mec.is_approved ? 'success' : (!mec.is_approved ? 'warning' : 'danger');
       content.innerHTML =
-        '<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:var(--space-4);">'+
-          '<div><span class="kpi-label">Device ID</span><span class="kpi-value font-mono" style="font-size:1rem;">'+mec.device_id+'</span></div>'+
-          '<div><span class="kpi-label">System Name</span><span class="kpi-value" style="font-size:1rem;">'+(mec.system_name||'--')+'</span></div>'+
-          '<div><span class="kpi-label">Status</span><span class="kpi-value '+(mec.is_online?'success':'danger')+'" style="font-size:1rem;">'+(mec.is_online?'Online':'Offline')+'</span></div>'+
-          '<div><span class="kpi-label">Hostname</span><span class="kpi-value font-mono" style="font-size:1rem;">'+(mec.hostname||'--')+'</span></div>'+
-          '<div><span class="kpi-label">OS</span><span class="kpi-value" style="font-size:1rem;">'+(mec.operating_system||'--')+'</span></div>'+
-          '<div><span class="kpi-label">Registered</span><span class="kpi-value" style="font-size:1rem;">'+timeAgo(mec.registered_at)+'</span></div>'+
-        '</div>'+
-        (heartbeats.length?
-          '<h3 style="font-size:var(--font-size-sm);font-weight:700;margin-bottom:var(--space-3);">Recent Telemetry</h3>'+
-          '<div class="table-container" style="max-height:260px;">'+
-            '<table class="table"><thead><tr><th>Time</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Latency</th><th>Energy</th><th>Task</th></tr></thead><tbody>'+
-            heartbeats.slice(0,20).map(h=>
-              '<tr><td>'+timeAgo(h.timestamp)+'</td><td>'+h.cpu_usage+'%</td><td>'+h.ram_usage+'%</td><td>'+h.disk_usage+'%</td><td>'+h.network_latency+'ms</td><td>'+h.energy_estimate+'Wh</td><td>'+(h.current_task||'--')+'</td></tr>'
-            ).join('')+
+        '<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:var(--space-4);">' +
+          '<div><span class="kpi-label">Device ID</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.device_id) + '</span></div>' +
+          '<div><span class="kpi-label">System Name</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.system_name || '--') + '</span></div>' +
+          '<div><span class="kpi-label">Status</span><span class="kpi-value ' + statusClass + '" style="font-size:1rem;">' + statusText + '</span></div>' +
+          '<div><span class="kpi-label">Approval</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.approval_status || (mec.is_approved ? 'APPROVED' : 'PENDING')) + '</span></div>' +
+          '<div><span class="kpi-label">Hostname</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.hostname || '--') + '</span></div>' +
+          '<div><span class="kpi-label">OS</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.operating_system || '--') + '</span></div>' +
+          '<div><span class="kpi-label">Registered</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(timeAgo(mec.registered_at)) + '</span></div>' +
+          '<div><span class="kpi-label">Last Heartbeat</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(timeAgo(mec.last_heartbeat || mec.last_seen)) + '</span></div>' +
+          '<div><span class="kpi-label">Last Known IP</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.last_known_ip || '--') + '</span></div>' +
+        '</div>' +
+        (heartbeats.length ?
+          '<h3 style="font-size:var(--font-size-sm);font-weight:700;margin-bottom:var(--space-3);">Recent Telemetry</h3>' +
+          '<div class="table-container" style="max-height:260px;">' +
+            '<table class="table"><thead><tr><th>Time</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Latency</th><th>Energy</th><th>Task</th></tr></thead><tbody>' +
+            heartbeats.slice(0,20).map(h =>
+              '<tr><td>' + escHtml(timeAgo(h.timestamp)) + '</td><td>' + escHtml(h.cpu_usage) + '%</td><td>' + escHtml(h.ram_usage) + '%</td><td>' + escHtml(h.disk_usage) + '%</td><td>' + escHtml(h.network_latency) + 'ms</td><td>' + escHtml(h.energy_estimate) + 'Wh</td><td>' + escHtml(h.current_task || '--') + '</td></tr>'
+            ).join('') +
             '</tbody></table></div>'
-        :'<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">No telemetry data available yet.</p>');
+        : '<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">No telemetry data available yet.</p>');
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      if (content) content.innerHTML = '<p style="color:var(--color-danger);font-size:var(--font-size-sm);">Failed to load details for ' + escHtml(deviceId) + ': ' + escHtml(msg) + '</p>';
       openModal(detModal);
-    } catch(err) { SecureDT.showToast('Failed to load MEC details: '+err.message, 'error'); }
+      if (window.SecureDT) SecureDT.showToast('Failed to load MEC details: ' + msg, 'error');
+    }
   };
 
   function handleApprovalError(err, action) {

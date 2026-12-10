@@ -22,7 +22,7 @@ from django.test import Client, TestCase  # noqa: E402
 BASE = Path(settings.BASE_DIR)
 MANIFEST = json.loads((BASE / "release" / "release_manifest.json").read_text(encoding="utf-8"))
 EXE = BASE / "dist" / "SecureDT_Edge_Agent.exe"
-DEB = BASE / "release" / "securedt-edge-agent_1.2.0_all.deb"
+DEB = BASE / "release" / "securedt-edge-agent_1.3.1_all.deb"
 
 
 def release_sums():

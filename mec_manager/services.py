@@ -263,20 +263,22 @@ def approve_mec(device_id):
         return None
     agent.is_approved = True
     agent.approved_at = timezone.now()
-    agent.save(update_fields=["is_approved", "approved_at"])
+    agent.rejected_at = None
+    agent.save(update_fields=["is_approved", "approved_at", "rejected_at"])
     return agent
 
 
 def reject_mec(device_id):
-    """Revoke server approval for a device (it becomes PENDING again)."""
+    """Reject a pending device: it leaves the approval queue (REJECTED)."""
     try:
         agent = MECAgent.objects.get(device_id=device_id)
     except MECAgent.DoesNotExist:
         return None
     agent.is_approved = False
     agent.approved_at = None
+    agent.rejected_at = timezone.now()
     agent.is_online = False
-    agent.save(update_fields=["is_approved", "approved_at", "is_online"])
+    agent.save(update_fields=["is_approved", "approved_at", "rejected_at", "is_online"])
     requeue_orphaned_tasks()
     return agent
 

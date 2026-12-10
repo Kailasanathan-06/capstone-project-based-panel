@@ -27,6 +27,7 @@ class MECAgentSerializer(serializers.ModelSerializer):
             "is_revoked",
             "approval_status",
             "approved_at",
+            "rejected_at",
             "status",
             "last_seen",
             "last_heartbeat",

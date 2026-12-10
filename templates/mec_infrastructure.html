@@ -241,7 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // approve a MEC that paired via the EXE + pairing code.
     const total=connected.length;
     const online=total;
-    const pending=mecs.filter(m=>!m.is_approved && !m.is_revoked).length;
+    const pending=mecs.filter(m=>!m.is_approved && !m.is_revoked && !m.rejected_at).length;
     const offline=0;
     document.getElementById('total-mecs').textContent=total;
     document.getElementById('online-mecs').textContent=online;
@@ -261,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const section=document.getElementById('pending-approval-section');
     const list=document.getElementById('pending-approval-list');
     if (!section || !list) return;
-    const pending=mecs.filter(m=>!m.is_approved && !m.is_revoked);
+    const pending=mecs.filter(m=>!m.is_approved && !m.is_revoked && !m.rejected_at);
     section.style.display=pending.length?'block':'none';
     const badge=document.getElementById('pending-badge');
     if (badge) badge.textContent=pending.length+' awaiting';
@@ -329,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderPendingApprovals(mecs);
       // Grid shows every non-revoked node (pending as well as approved
       // online/offline) so an approved MEC never "disappears" or looks pending.
-      renderMECGrid(mecs.filter(m=>!m.is_revoked));
+      renderMECGrid(mecs.filter(m=>!m.is_revoked && !m.rejected_at));
       updateSummary(mecs, connected);
     } catch(err) {
       console.error('Failed to load MECs:', err);
@@ -360,7 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
         heartbeats = Array.isArray(hb) ? hb : (hb && Array.isArray(hb.results) ? hb.results : []);
       } catch (e) { heartbeats = []; }
       if (!content) return;
-      const statusText = mec.is_revoked ? 'Revoked' : (!mec.is_approved ? 'Pending Approval' : (mec.is_online ? 'Online' : 'Offline'));
+      const statusText = mec.is_revoked ? 'Revoked' : (mec.rejected_at && !mec.is_approved ? 'Rejected' : (!mec.is_approved ? 'Pending Approval' : (mec.is_online ? 'Online' : 'Offline')));
       const statusClass = mec.is_online && mec.is_approved ? 'success' : (!mec.is_approved ? 'warning' : 'danger');
       content.innerHTML =
         '<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:var(--space-4);">' +
@@ -414,7 +414,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   window.rejectApprovalMEC = async (deviceId) => {
-    if (!confirm('Reject MEC '+deviceId+'? It will stay disconnected until approved again.')) return;
+    if (!confirm('Reject MEC '+deviceId+'? It will be removed from the list and stay disconnected.')) return;
     try {
       await SecureDT.api('/mec/'+deviceId+'/reject/', {method:'POST', body:JSON.stringify({})});
       SecureDT.showToast('MEC '+deviceId+' rejected', 'warning');

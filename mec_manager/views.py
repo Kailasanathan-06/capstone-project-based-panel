@@ -356,7 +356,7 @@ class MECAgentViewSet(viewsets.ViewSet):
             return Response({"error": "MEC device not found"}, status=404)
         return Response({
             "device_id": agent.device_id,
-            "status": "PENDING",
+            "status": agent.status_label,
             "approval_status": agent.approval_status,
         })
 

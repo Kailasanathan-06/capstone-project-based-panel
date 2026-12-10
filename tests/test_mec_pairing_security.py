@@ -93,3 +93,31 @@ class MECPairingSecurityTestCase(TestCase):
         self.assertEqual(blocked.status_code, 429)
         blocked_register = self.register("SDT-BADCODE1-AA", ip, "whatever")
         self.assertEqual(blocked_register.status_code, 429)
+
+    def test_reject_marks_rejected_and_approve_clears_it(self):
+        """Reject removes a MEC from the pending queue (rejected_at set);
+        approving again clears the rejection."""
+        from django.contrib.auth.models import User
+
+        ip = "10.11.0.8"
+        code = PairingCode.generate_new()
+        res = self.register(code.code, ip, self.challenge(ip))
+        self.assertEqual(res.status_code, 201, res.data)
+        device_id = res.data["device_id"]
+
+        admin = User.objects.create_superuser("approver", "a@example.com", "pw123456")
+        self.client.force_authenticate(admin)
+
+        rejected = self.client.post(f"/api/mec/{device_id}/reject/", {}, format="json")
+        self.assertEqual(rejected.status_code, 200, rejected.data)
+        self.assertEqual(rejected.data["status"], "REJECTED")
+        self.assertEqual(rejected.data["approval_status"], "REJECTED")
+
+        approved = self.client.post(f"/api/mec/{device_id}/approve/", {}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["approval_status"], "APPROVED")
+
+        listing = self.client.get("/api/mec/")
+        row = [m for m in listing.json() if m["device_id"] == device_id][0]
+        self.assertTrue(row["is_approved"])
+        self.assertIsNone(row["rejected_at"])

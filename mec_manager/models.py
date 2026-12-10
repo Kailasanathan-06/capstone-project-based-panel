@@ -42,6 +42,9 @@ class MECAgent(models.Model):
     is_revoked = models.BooleanField("Revoked", default=False)
     is_approved = models.BooleanField("Approved by Server", default=False)
     approved_at = models.DateTimeField("Approved At", null=True, blank=True)
+    # Set when an admin rejects a pending device: the MEC leaves the pending
+    # queue and the node grid (record stays for audit/re-approval via API).
+    rejected_at = models.DateTimeField("Rejected At", null=True, blank=True)
     # System information (diagnostics)
     hostname = models.CharField("Hostname", max_length=100, blank=True)
     operating_system = models.CharField("Operating System", max_length=50, blank=True)
@@ -65,14 +68,18 @@ class MECAgent(models.Model):
 
     @property
     def approval_status(self):
-        return "APPROVED" if self.is_approved else "PENDING"
+        if self.is_approved:
+            return "APPROVED"
+        if self.rejected_at:
+            return "REJECTED"
+        return "PENDING"
 
     @property
     def status_label(self):
         if self.is_revoked:
             return "REVOKED"
         if not self.is_approved:
-            return "PENDING"
+            return "REJECTED" if self.rejected_at else "PENDING"
         return "ONLINE" if self.is_online else "OFFLINE"
 
 

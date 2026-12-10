@@ -171,6 +171,11 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Login flow (sidebar pages such as MEC approval require an authenticated user)
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/

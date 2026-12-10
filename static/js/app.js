@@ -91,7 +91,16 @@ async function api(endpoint, options = {}) {
   const { body, multipart } = options;
   const headers = {};
   if (!multipart) headers['Content-Type'] = 'application/json';
-  headers['X-CSRFToken'] = getCookie('csrftoken');
+  // CSRF token: prefer the cookie, but fall back to the token rendered into
+  // the page ({% csrf_token %}). Browsers that block/drop the csrftoken cookie
+  // (or a rotated token after auto-login) would otherwise send no/undefined
+  // token and DRF SessionAuthentication rejects every POST with 403.
+  let csrfToken = getCookie('csrftoken');
+  if (!csrfToken) {
+    const field = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    csrfToken = field ? field.value : '';
+  }
+  if (csrfToken) headers['X-CSRFToken'] = csrfToken;
   try {
     const response = await fetch(url, {
       method: options.method || 'GET',

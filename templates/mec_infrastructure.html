@@ -56,18 +56,19 @@
 {% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:var(--space-4);margin-bottom:var(--space-6);">
   <div>
     <h1 class="page-title">MEC Infrastructure</h1>
     <p class="page-subtitle">Monitor and manage edge computing nodes connected to the hospital network</p>
   </div>
   <div class="flex gap-3">
-    <button class="btn btn-secondary btn-sm" id="refresh-mecs-btn">
-      <svg class="icon" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3"/></svg>
+    <button type="button" class="btn btn-secondary btn-sm" id="refresh-mecs-btn">
+      <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
       Refresh
     </button>
-    <button class="btn btn-primary btn-sm" id="register-mec-btn">
-      <svg class="icon" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    <button type="button" class="btn btn-primary btn-sm" id="register-mec-btn">
+      <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="vertical-align:-3px;" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
       Register MEC
     </button>
   </div>
@@ -114,6 +115,16 @@
     </article>
   </div>
 </section>
+
+{% if not user.is_authenticated %}
+<div class="card" style="margin-bottom:var(--space-6);border:1px solid var(--color-warning);">
+  <div class="card-content" style="padding:var(--space-4);font-size:var(--font-size-sm);">
+    You are browsing as a guest. <strong>Log in first</strong> (e.g. with the <code>admin</code> account) —
+    <a href="{% url 'login' %}?next=/mec-infrastructure/">sign in here</a> — then approve or reject a MEC.
+    Approvals require a signed-in user; anonymous requests are rejected with 403.
+  </div>
+</div>
+{% endif %}
 
 <!-- Pending Approval Queue (server-only decision) -->
 <section class="card" id="pending-approval-section" aria-labelledby="pending-h" style="margin-bottom:var(--space-6);display:none;">
@@ -359,13 +370,26 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch(err) { SecureDT.showToast('Failed to load MEC details: '+err.message, 'error'); }
   };
 
+  function handleApprovalError(err, action) {
+    const msg = err && err.message ? err.message : String(err);
+    // Approve/reject/revoke are IsAuthenticated endpoints: an anonymous or
+    // expired session gets HTTP 403 ("Authentication credentials were not
+    // provided") instead of a useful message. Send the user to log in.
+    if (/403|credentials|Forbidden/i.test(msg)) {
+      SecureDT.showToast('Please log in first - ' + action + ' requires a signed-in user. Redirecting to login...', 'error');
+      setTimeout(() => { window.location.href = '/login/?next=/mec-infrastructure/'; }, 800);
+      return;
+    }
+    SecureDT.showToast('Failed: ' + msg, 'error');
+  }
+
   window.approveMEC = async (deviceId) => {
     if (!confirm('Approve MEC '+deviceId+'? It will become ONLINE and eligible for tasks.')) return;
     try {
       await SecureDT.api('/mec/'+deviceId+'/approve/', {method:'POST', body:JSON.stringify({})});
       SecureDT.showToast('MEC '+deviceId+' approved by server', 'success');
       loadMECs();
-    } catch(err) { SecureDT.showToast('Failed: '+err.message, 'error'); }
+    } catch(err) { handleApprovalError(err, 'approving a MEC'); }
   };
 
   window.rejectApprovalMEC = async (deviceId) => {
@@ -374,7 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await SecureDT.api('/mec/'+deviceId+'/reject/', {method:'POST', body:JSON.stringify({})});
       SecureDT.showToast('MEC '+deviceId+' rejected', 'warning');
       loadMECs();
-    } catch(err) { SecureDT.showToast('Failed: '+err.message, 'error'); }
+    } catch(err) { handleApprovalError(err, 'rejecting a MEC'); }
   };
 
   window.revokeMEC = async (deviceId) => {
@@ -383,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await SecureDT.api('/mec/'+deviceId+'/revoke/', {method:'POST', body:JSON.stringify({})});
       SecureDT.showToast('MEC '+deviceId+' revoked', 'warning');
       loadMECs();
-    } catch(err) { SecureDT.showToast('Failed: '+err.message, 'error'); }
+    } catch(err) { handleApprovalError(err, 'revoking a MEC'); }
   };
 
   document.getElementById('refresh-mecs-btn')?.addEventListener('click', loadMECs);

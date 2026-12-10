@@ -21,15 +21,27 @@
 
   <!-- RIGHT TOP CORNER: Download EXE & Quick Connect Action Buttons -->
   <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-    <a href="{% url 'api_download_edge_agent_exe' %}" class="btn btn-primary" id="btn-download-exe" style="display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.45);">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-        <polyline points="7 10 12 15 17 10"></polyline>
-        <line x1="12" y1="15" x2="12" y2="3"></line>
-      </svg>
-      <span>Download Edge Agent (.exe)</span>
-      <span class="badge badge-cyan" style="background: rgba(255,255,255,0.22); font-size: 0.68rem; padding: 2px 6px;">Win64 EXE</span>
-    </a>
+    <div style="position: relative; display: inline-block;">
+      <button type="button" class="btn btn-primary js-agent-download" id="btn-download-exe" aria-haspopup="menu" aria-expanded="false" style="display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.45); cursor: pointer;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Download Edge Agent</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      <div class="agent-download-menu" hidden role="menu" style="position: absolute; left: 0; top: calc(100% + 6px); min-width: 280px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.18); padding: 6px; z-index: 1200;">
+        <a href="{% url 'api_download_edge_agent_exe' %}" class="agent-download-item" role="menuitem">
+          <strong>Windows</strong><br><span style="color: #64748b;">SecureDT_Edge_Agent.exe</span>
+          <span class="badge badge-cyan" style="float: right;">Win64 EXE</span>
+        </a>
+        <a href="{% url 'api_download_edge_agent_deb' %}" class="agent-download-item" role="menuitem">
+          <strong>Linux (Debian/Ubuntu)</strong><br><span style="color: #64748b;">securedt-edge-agent .deb package</span>
+          <span class="badge badge-cyan" style="float: right;">.DEB</span>
+        </a>
+      </div>
+    </div>
 
     <a href="{% url 'api_download_edge_agent_bundle' %}" class="btn btn-secondary" title="Download ZIP bundle with 1-click batch launcher">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -112,7 +124,7 @@
     <div style="background: #fff; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);">
       <strong class="text-cyan">Step 1: Download &amp; Share</strong>
       <p style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.8rem;">
-        Click <strong>Download Edge Agent (.exe)</strong> above and send the file to your friend (or share via USB / local network).
+        Click <strong>Download Edge Agent</strong> above, choose <strong>Windows (.exe)</strong> or <strong>Linux (.deb)</strong>, and send the file to your friend (or share via USB / local network).
       </p>
     </div>
 

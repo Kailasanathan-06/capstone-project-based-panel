@@ -44,7 +44,12 @@ from datasets.models import (
 )
 from tasks.models import Task
 from mec_manager.models import MECAgent, Heartbeat, PairingCode
-from mec_manager.services import connected_mec_queryset, is_connected_mec, refresh_mec_status
+from mec_manager.services import (
+    active_pairing_code,
+    connected_mec_queryset,
+    is_connected_mec,
+    refresh_mec_status,
+)
 from engine.storage_manager import (
     ensure_storage_destinations_initialized,
     calculate_file_sha256,
@@ -752,10 +757,8 @@ def task_history_api(request):
 def edge_system_view(request):
     destinations = ensure_storage_destinations_initialized()
 
-    # Ensure an active pairing code exists for friend connection
-    active_code = PairingCode.objects.filter(is_used=False).order_by("-created_at").first()
-    if not active_code:
-        active_code = PairingCode.generate_new()
+    # Ensure an active, unexpired pairing code exists for friend connection.
+    active_code = active_pairing_code()
 
     # Detect server LAN IP for external friend connection
     server_host = request.get_host()
@@ -1022,14 +1025,68 @@ def download_edge_agent_exe(request):
     return resp
 
 
+def _edge_agent_deb_path():
+    """Canonical Linux .deb artifact (dist/, then release/)."""
+    base_dir = Path(settings.BASE_DIR)
+    for candidate in (
+        base_dir / "dist" / "securedt-edge-agent_1.2.0_all.deb",
+        base_dir / "release" / "securedt-edge-agent_1.2.0_all.deb",
+    ):
+        if candidate.exists():
+            return candidate
+    for folder in (base_dir / "dist", base_dir / "release"):
+        matches = sorted(folder.glob("securedt-edge-agent_*_all.deb")) if folder.is_dir() else []
+        if matches:
+            return matches[0]
+    return None
+
+
+def _release_checksum_for(filename: str) -> str:
+    """Expected SHA-256 for a release artifact from release/SHA256SUMS.txt."""
+    sums_path = Path(settings.BASE_DIR) / "release" / "SHA256SUMS.txt"
+    try:
+        for line in sums_path.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[-1].lstrip("*") == filename:
+                return parts[0].lower()
+    except Exception:
+        pass
+    return ""
+
+
+def download_edge_agent_deb(request):
+    """Serve the exact verified Linux .deb artifact.
+
+    Refuses (503) if the file's SHA-256 disagrees with
+    release/SHA256SUMS.txt, mirroring download_edge_agent_exe. Sends the
+    Debian binary-package content type, exact Content-Length, nosniff,
+    and the SHA-256 as ETag.
+    """
+    deb_path = _edge_agent_deb_path()
+    if deb_path is None:
+        raise Http404("Edge Agent Linux package (securedt-edge-agent_*_all.deb) not found in dist or release.")
+    actual_sha256 = _sha256_of(deb_path)
+    expected = _release_checksum_for(deb_path.name)
+    if expected and expected != actual_sha256:
+        return HttpResponse(
+            "Release artifact failed SHA-256 verification against "
+            "release/SHA256SUMS.txt; refusing to serve it.",
+            status=503, content_type="text/plain",
+        )
+    resp = FileResponse(open(deb_path, "rb"), as_attachment=True, filename=deb_path.name)
+    resp["Content-Length"] = deb_path.stat().st_size
+    resp["Content-Type"] = "application/vnd.debian.binary-package"
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["ETag"] = actual_sha256
+    return resp
+
+
 def download_edge_agent_bundle(request):
     """Download a ZIP bundle containing the EXE, pre-configured BAT connector, and instructions."""
     base_dir = Path(settings.BASE_DIR)
     exe_path = _edge_agent_exe_path()
 
-    active_code = PairingCode.objects.filter(is_used=False).order_by("-created_at").first()
-    if not active_code:
-        active_code = PairingCode.generate_new()
+    active_code = active_pairing_code()
 
     server_host = request.get_host()
     lan_ip = "127.0.0.1"

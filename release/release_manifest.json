@@ -1,8 +1,8 @@
 {
-  "application": "SecureDT Edge Agent",
+  "application": "SecureDT MEC Edge Agent",
   "filename": "SecureDT_Edge_Agent.exe",
-  "version": "1.2.0",
-  "description": "SecureDT MEC/edge agent for registration, telemetry heartbeat, and authorized task execution.",
+  "version": "1.3.0",
+  "description": "SecureDT MEC edge agent: guided server connection, one-time pairing-code registration, verified heartbeat/telemetry, and authorized dataset task processing.",
   "publisher_display_name": "SecureDT Project",
   "publisher_identity": "none - unsigned build; 'SecureDT Project' appears only in the version resource and is NOT a verified Authenticode publisher",
   "signature_status": "UNSIGNED (NotSigned)",
@@ -15,10 +15,10 @@
     "timestamp_present": false,
     "source": "Get-AuthenticodeSignature"
   },
-  "sha256": "a803a2b84d6b7ed460ff3676eee53a1873021308827d09d11e28ee9312e6fb23",
-  "file_size_bytes": 25248086,
-  "build_date": "2026-12-08T13:50:14.542482+00:00",
-  "manifest_generated_at": "2026-12-08T13:50:23.114662+00:00",
+  "sha256": "6c52705d3face482e07c7a473716f0e164521d26013a01876745cc116ffb3c0f",
+  "file_size_bytes": 34139286,
+  "build_date": "2026-12-10T08:02:53Z",
+  "manifest_generated_at": "2026-12-10T08:02:53Z",
   "pe_valid": true,
   "build_environment": {
     "python": "3.13.17",
@@ -32,7 +32,9 @@
     "numpy": "2.2.1",
     "pyinstaller": "6.19.0",
     "urllib3": "2.7.0",
-    "certifi": "2026.2.25"
+    "certifi": "2026.2.25",
+    "charset-normalizer": "3.4.4",
+    "idna": "3.10"
   },
   "defender_scan": "not_run_by_generator - run scripts/verify_windows_release.ps1 and record the result",
   "smart_app_control": "not_guaranteed_by_signature_or_scan; requires trusted-CA signature + Microsoft reputation",

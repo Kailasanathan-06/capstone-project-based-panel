@@ -37,3 +37,5 @@ media/private/
 cache/
 SecureDT_Edge_Agent_source.zip
 SecureDT_Edge_Agent_source.zip.sha256
+SecureDT_MEC_Agent_Development/build/
+backups/

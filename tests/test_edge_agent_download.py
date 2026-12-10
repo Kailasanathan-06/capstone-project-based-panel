@@ -22,6 +22,16 @@ from django.test import Client, TestCase  # noqa: E402
 BASE = Path(settings.BASE_DIR)
 MANIFEST = json.loads((BASE / "release" / "release_manifest.json").read_text(encoding="utf-8"))
 EXE = BASE / "dist" / "SecureDT_Edge_Agent.exe"
+DEB = BASE / "release" / "securedt-edge-agent_1.2.0_all.deb"
+
+
+def release_sums():
+    sums = {}
+    for line in (BASE / "release" / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            sums[parts[-1].lstrip("*")] = parts[0].lower()
+    return sums
 
 
 def sha256_of(path: Path) -> str:
@@ -46,6 +56,19 @@ class EdgeAgentDownloadTests(TestCase):
         self.assertEqual(hashlib.sha256(body).hexdigest(), MANIFEST["sha256"])
         self.assertEqual(body[:2], b"MZ")
 
+    def test_download_deb_serves_exact_verified_bytes(self):
+        self.assertTrue(DEB.exists(), "release .deb artifact missing - build first")
+        response = Client().get("/api/app/edge-systems/download-deb/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"], "application/vnd.debian.binary-package"
+        )
+        self.assertEqual(int(response["Content-Length"]), DEB.stat().st_size)
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        body = b"".join(response.streaming_content)
+        self.assertEqual(body[:8], b"!<arch>\n")
+        self.assertEqual(hashlib.sha256(body).hexdigest(), release_sums()[DEB.name])
+
     def test_release_info_matches_manifest(self):
         from datasets.views_pages import edge_agent_release_info
 
@@ -62,6 +85,9 @@ class EdgeAgentDownloadTests(TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.content.decode("utf-8", errors="ignore")
         self.assertIn(MANIFEST["sha256"], html)
+        # Download button offers both platform artifacts.
+        self.assertIn("/api/app/edge-systems/download-exe/", html)
+        self.assertIn("/api/app/edge-systems/download-deb/", html)
         if MANIFEST["signature_status"].startswith("Valid"):
             self.assertIn("Verified signed production release", html)
         else:

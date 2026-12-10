@@ -46,6 +46,7 @@ urlpatterns = [
     path('api/app/digital-twin/', page_views.digital_twin_api, name='api_digital_twin_status'),
     path('api/app/edge-systems/check/', page_views.edge_system_check_api, name='api_edge_system_check'),
     path('api/app/edge-systems/download-exe/', page_views.download_edge_agent_exe, name='api_download_edge_agent_exe'),
+    path('api/app/edge-systems/download-deb/', page_views.download_edge_agent_deb, name='api_download_edge_agent_deb'),
     path('api/app/edge-systems/download-bundle/', page_views.download_edge_agent_bundle, name='api_download_edge_agent_bundle'),
     path('api/app/edge-systems/register-friend/', page_views.edge_system_register_friend_api, name='api_edge_system_register_friend'),
     path('api/app/edge-systems/live/', page_views.edge_systems_live_api, name='api_edge_systems_live'),

@@ -72,15 +72,26 @@
         <span class="backend-status-text" id="backend-status-label">Backend Connected</span>
       </div>
 
-      <!-- Quick Edge EXE Client Download -->
-      <a href="{% url 'api_download_edge_agent_exe' %}" class="btn btn-secondary btn-sm" style="display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 0.78rem; border-color: #c7d2fe; text-decoration: none;" title="Download Autonomous Edge Agent (.exe) for Windows">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-        <span>Edge Agent (.exe)</span>
-      </a>
+      <!-- Quick Edge Agent Download (choose Windows EXE or Linux DEB) -->
+      <div style="position: relative; display: inline-block;">
+        <button type="button" class="btn btn-secondary btn-sm js-agent-download" aria-haspopup="menu" aria-expanded="false" style="display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 0.78rem; border-color: #c7d2fe; cursor: pointer;" title="Download Edge Agent for Windows (.exe) or Linux (.deb)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Edge Agent Download</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div class="agent-download-menu" hidden role="menu" style="position: absolute; right: 0; top: calc(100% + 6px); min-width: 250px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.18); padding: 6px; z-index: 1200;">
+          <a href="{% url 'api_download_edge_agent_exe' %}" class="agent-download-item" role="menuitem">
+            <strong>Windows</strong><br><span style="color: #64748b;">SecureDT_Edge_Agent.exe</span>
+          </a>
+          <a href="{% url 'api_download_edge_agent_deb' %}" class="agent-download-item" role="menuitem">
+            <strong>Linux (Debian/Ubuntu)</strong><br><span style="color: #64748b;">securedt-edge-agent .deb package</span>
+          </a>
+        </div>
+      </div>
 
       {% if user.is_authenticated %}
         <div class="user-chip" title="Authenticated User">
@@ -261,6 +272,35 @@
           });
       }
     })();
+  </script>
+  <style>
+    .agent-download-item { display: block; padding: 8px 10px; border-radius: 8px; color: #0f172a !important; text-decoration: none; font-size: 0.8rem; line-height: 1.35; }
+    .agent-download-item:hover, .agent-download-item:focus { background: #eef2ff; }
+  </style>
+  <script>
+    // Edge Agent download chooser (Windows EXE / Linux DEB) for every page.
+    document.querySelectorAll('.js-agent-download').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var menu = btn.parentElement.querySelector('.agent-download-menu');
+        if (!menu) return;
+        var wasHidden = menu.hidden;
+        document.querySelectorAll('.agent-download-menu').forEach(function (m) { m.hidden = true; });
+        document.querySelectorAll('.js-agent-download').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+        menu.hidden = !wasHidden;
+        btn.setAttribute('aria-expanded', String(wasHidden));
+      });
+    });
+    document.addEventListener('click', function () {
+      document.querySelectorAll('.agent-download-menu').forEach(function (m) { m.hidden = true; });
+      document.querySelectorAll('.js-agent-download').forEach(function (b) { b.setAttribute('aria-expanded', 'false'); });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.agent-download-menu').forEach(function (m) { m.hidden = true; });
+      }
+    });
   </script>
   {% block extra_js %}{% endblock %}
 </body>

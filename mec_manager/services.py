@@ -13,6 +13,7 @@ import logging
 
 from django.conf import settings
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from datetime import timedelta
 
@@ -96,6 +97,23 @@ def validate_pairing_code(pairing_code):
     return code_obj
 
 
+def active_pairing_code(ttl_minutes=None):
+    """Return an unused, *unexpired* pairing code for display, creating one if needed.
+
+    The dashboard and connection bundle must never show a code that the
+    registration endpoint will reject as expired. Previously the newest
+    unused code was displayed regardless of expiry, which produced the
+    confusing "Invalid, expired or already-used pairing code" failure after
+    the 15-minute TTL elapsed. Expired unused codes are skipped (and a fresh
+    code is generated) instead.
+    """
+    now = timezone.now()
+    for candidate in PairingCode.objects.filter(is_used=False).order_by("-created_at"):
+        if pairing_code_expiry(candidate) > now:
+            return candidate
+    return PairingCode.generate_new(ttl_minutes)
+
+
 def _challenge_cache_key(challenge_id: str) -> str:
     return "mec_pairing_challenge:" + hashlib.sha256(challenge_id.encode()).hexdigest()
 
@@ -160,6 +178,11 @@ def register_mec(pairing_code, system_name="", server_url="", agent_version="1.0
     - A secure random auth token is generated and returned to the device.
     - A Django user account is created for the device.
 
+    The pairing code is validated and consumed inside a single database
+    transaction with a row lock where the backend supports it. The code is
+    only marked used after the device row is written, so a failed/invalid
+    attempt never burns a code and partial device/user rows are rolled back.
+
     Returns (agent, auth_token, error) - error is None on success.
     """
     if getattr(settings, "MEC_PAIRING_CHALLENGE_REQUIRED", True):
@@ -167,40 +190,67 @@ def register_mec(pairing_code, system_name="", server_url="", agent_version="1.0
             return None, None, "Invalid or expired pairing challenge"
     elif challenge_id:
         consume_pairing_challenge(challenge_id, ip)
-    code = validate_pairing_code(pairing_code)
-    if not code:
-        return None, None, "Invalid, expired or already-used pairing code"
 
-    agent = MECAgent(
-        device_id=generate_device_id(),
-        system_name=system_name or "MEC-System",
-        auth_token=secrets.token_urlsafe(32),
-        server_url=server_url or "http://127.0.0.1:8000",
-        agent_version=agent_version,
-        last_known_ip=ip,
-        is_online=True,
-        is_approved=False,
-        approved_at=None,
-        last_seen=timezone.now(),
-        last_heartbeat=timezone.now(),
-    )
+    normalized = (pairing_code or "").strip().upper()
+    if not normalized:
+        return None, None, "Invalid, expired or already-used pairing code"
 
     from django.contrib.auth.models import User
 
-    user, _ = User.objects.get_or_create(
-        username=agent.device_id,
-        defaults={
-            "email": f"{agent.device_id}@mec.local",
-            "is_active": True,
-        },
-    )
-    agent.user = user
-    agent.save()
+    now = timezone.now()
+    with transaction.atomic():
+        # Row-level lock where supported (MySQL/PostgreSQL). SQLite serialises
+        # writers, so the same single-consumer guarantee still holds.
+        try:
+            code = (
+                PairingCode.objects.select_for_update()
+                .get(code=normalized, is_used=False)
+            )
+        except PairingCode.DoesNotExist:
+            return None, None, "Invalid, expired or already-used pairing code"
 
-    code.is_used = True
-    code.used_by = agent.device_id
-    code.used_at = timezone.now()
-    code.save()
+        if now > pairing_code_expiry(code):
+            return None, None, "Invalid, expired or already-used pairing code"
+
+        agent = None
+        for attempt in range(5):
+            candidate = MECAgent(
+                device_id=generate_device_id(),
+                system_name=system_name or "MEC-System",
+                auth_token=secrets.token_urlsafe(32),
+                server_url=server_url or "http://127.0.0.1:8000",
+                agent_version=agent_version,
+                last_known_ip=ip,
+                is_online=True,
+                is_approved=False,
+                approved_at=None,
+                last_seen=now,
+                last_heartbeat=now,
+            )
+            try:
+                # Savepoint so a rare device-id/token collision can be retried
+                # without poisoning the outer registration transaction.
+                with transaction.atomic():
+                    user, _ = User.objects.get_or_create(
+                        username=candidate.device_id,
+                        defaults={
+                            "email": f"{candidate.device_id}@mec.local",
+                            "is_active": True,
+                        },
+                    )
+                    candidate.user = user
+                    candidate.save()
+                agent = candidate
+                break
+            except IntegrityError:
+                # Extremely unlikely device-id/token collision; pick again.
+                if attempt == 4:
+                    raise
+
+        code.is_used = True
+        code.used_by = agent.device_id
+        code.used_at = now
+        code.save(update_fields=["is_used", "used_by", "used_at"])
 
     return agent, agent.auth_token, None
 

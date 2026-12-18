@@ -1,0 +1,708 @@
+{
+  "generated_at": "2026-12-17",
+  "total": 35,
+  "passed": 35,
+  "all_passed": true,
+  "checks": [
+    {
+      "Dataset_ID": "Dataset_001",
+      "zip": "01_Success_Datasets/Dataset_001.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_001/iris.zip"
+      ],
+      "expected_entry": "Dataset_001/iris.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/iris.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_002",
+      "zip": "01_Success_Datasets/Dataset_002.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_002/bike-sharing.zip"
+      ],
+      "expected_entry": "Dataset_002/bike-sharing.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/bike-sharing.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_003",
+      "zip": "01_Success_Datasets/Dataset_003.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_003/heart_disease.zip"
+      ],
+      "expected_entry": "Dataset_003/heart_disease.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/heart_disease.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_004",
+      "zip": "01_Success_Datasets/Dataset_004.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_004/mimic-iv-demo-2.2.zip"
+      ],
+      "expected_entry": "Dataset_004/mimic-iv-demo-2.2.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/mimic-iv-demo-2.2.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_005",
+      "zip": "01_Success_Datasets/Dataset_005.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_005/mnist.npz"
+      ],
+      "expected_entry": "Dataset_005/mnist.npz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/mnist.npz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_006",
+      "zip": "01_Success_Datasets/Dataset_006.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_006/breastmnist.npz"
+      ],
+      "expected_entry": "Dataset_006/breastmnist.npz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/breastmnist.npz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_007",
+      "zip": "01_Success_Datasets/Dataset_007.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_007/organamnist.npz"
+      ],
+      "expected_entry": "Dataset_007/organamnist.npz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/organamnist.npz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_008",
+      "zip": "01_Success_Datasets/Dataset_008.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_008/uci296_diabetes130.zip"
+      ],
+      "expected_entry": "Dataset_008/uci296_diabetes130.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci296_diabetes130.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_009",
+      "zip": "01_Success_Datasets/Dataset_009.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_009/uci15_breast_cancer_original.csv"
+      ],
+      "expected_entry": "Dataset_009/uci15_breast_cancer_original.csv",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci15_breast_cancer_original.csv",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_010",
+      "zip": "01_Success_Datasets/Dataset_010.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_010/uci519_heart_failure.csv"
+      ],
+      "expected_entry": "Dataset_010/uci519_heart_failure.csv",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci519_heart_failure.csv",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_011",
+      "zip": "01_Success_Datasets/Dataset_011.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_011/pima-indians-diabetes.data"
+      ],
+      "expected_entry": "Dataset_011/pima-indians-diabetes.data",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/pima-indians-diabetes.data",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_012",
+      "zip": "01_Success_Datasets/Dataset_012.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_012/replay_attack.csv"
+      ],
+      "expected_entry": "Dataset_012/replay_attack.csv",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/replay_attack.csv",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_013",
+      "zip": "01_Success_Datasets/Dataset_013.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_013/uav_ground_telemetry.csv"
+      ],
+      "expected_entry": "Dataset_013/uav_ground_telemetry.csv",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uav_ground_telemetry.csv",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_014",
+      "zip": "01_Success_Datasets/Dataset_014.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_014/air4life.csv"
+      ],
+      "expected_entry": "Dataset_014/air4life.csv",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/air4life.csv",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_015",
+      "zip": "01_Success_Datasets/Dataset_015.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_015/KDDTrain+.txt"
+      ],
+      "expected_entry": "Dataset_015/KDDTrain+.txt",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/KDDTrain+.txt",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_016",
+      "zip": "01_Success_Datasets/Dataset_016.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_016/KDDTest+.txt"
+      ],
+      "expected_entry": "Dataset_016/KDDTest+.txt",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/KDDTest+.txt",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_017",
+      "zip": "01_Success_Datasets/Dataset_017.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_017/iot23_capture1-1.conn.log.labeled"
+      ],
+      "expected_entry": "Dataset_017/iot23_capture1-1.conn.log.labeled",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/iot23_capture1-1.conn.log.labeled",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_018",
+      "zip": "01_Success_Datasets/Dataset_018.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_018/ctu13_capture46.binetflow"
+      ],
+      "expected_entry": "Dataset_018/ctu13_capture46.binetflow",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/ctu13_capture46.binetflow",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_019",
+      "zip": "01_Success_Datasets/Dataset_019.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_019/ag_news_train.parquet"
+      ],
+      "expected_entry": "Dataset_019/ag_news_train.parquet",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/ag_news_train.parquet",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_020",
+      "zip": "01_Success_Datasets/Dataset_020.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_020/mnist_test.parquet"
+      ],
+      "expected_entry": "Dataset_020/mnist_test.parquet",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/mnist_test.parquet",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_021",
+      "zip": "01_Success_Datasets/Dataset_021.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_021/fashion_train-images-idx3-ubyte.gz"
+      ],
+      "expected_entry": "Dataset_021/fashion_train-images-idx3-ubyte.gz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/fashion_train-images-idx3-ubyte.gz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_022",
+      "zip": "01_Success_Datasets/Dataset_022.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_022/fashion_t10k-images-idx3-ubyte.gz"
+      ],
+      "expected_entry": "Dataset_022/fashion_t10k-images-idx3-ubyte.gz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/fashion_t10k-images-idx3-ubyte.gz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_023",
+      "zip": "01_Success_Datasets/Dataset_023.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_023/uci374_appliances.zip"
+      ],
+      "expected_entry": "Dataset_023/uci374_appliances.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci374_appliances.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_024",
+      "zip": "01_Success_Datasets/Dataset_024.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_024/uci381_beijing.zip"
+      ],
+      "expected_entry": "Dataset_024/uci381_beijing.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci381_beijing.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_025",
+      "zip": "01_Success_Datasets/Dataset_025.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_025/uci321_electricity.zip"
+      ],
+      "expected_entry": "Dataset_025/uci321_electricity.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci321_electricity.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_026",
+      "zip": "02_Failed_Datasets/Dataset_026.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_026/zenodo_shiot_ddos_flows.zip"
+      ],
+      "expected_entry": "Dataset_026/zenodo_shiot_ddos_flows.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/zenodo_shiot_ddos_flows.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_027",
+      "zip": "02_Failed_Datasets/Dataset_027.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_027/zenodo_iotid20_packet_labels.zip"
+      ],
+      "expected_entry": "Dataset_027/zenodo_iotid20_packet_labels.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/zenodo_iotid20_packet_labels.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_028",
+      "zip": "02_Failed_Datasets/Dataset_028.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_028/hf_cifar10_train.parquet"
+      ],
+      "expected_entry": "Dataset_028/hf_cifar10_train.parquet",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/hf_cifar10_train.parquet",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_029",
+      "zip": "02_Failed_Datasets/Dataset_029.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_029/GTSRB-Training_fixed.zip"
+      ],
+      "expected_entry": "Dataset_029/GTSRB-Training_fixed.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/GTSRB-Training_fixed.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_030",
+      "zip": "02_Failed_Datasets/Dataset_030.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_030/hf_cifar100_train.parquet"
+      ],
+      "expected_entry": "Dataset_030/hf_cifar100_train.parquet",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/hf_cifar100_train.parquet",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_031",
+      "zip": "03_Looped_Datasets/Dataset_031.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_031/uci_wine.zip"
+      ],
+      "expected_entry": "Dataset_031/uci_wine.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci_wine.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_032",
+      "zip": "03_Looped_Datasets/Dataset_032.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_032/fashion_t10k-labels-idx1-ubyte.gz"
+      ],
+      "expected_entry": "Dataset_032/fashion_t10k-labels-idx1-ubyte.gz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/fashion_t10k-labels-idx1-ubyte.gz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_033",
+      "zip": "03_Looped_Datasets/Dataset_033.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_033/fashion_train-labels-idx1-ubyte.gz"
+      ],
+      "expected_entry": "Dataset_033/fashion_train-labels-idx1-ubyte.gz",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/fashion_train-labels-idx1-ubyte.gz",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_034",
+      "zip": "03_Looped_Datasets/Dataset_034.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_034/paws_sample.json"
+      ],
+      "expected_entry": "Dataset_034/paws_sample.json",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/paws_sample.json",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    },
+    {
+      "Dataset_ID": "Dataset_035",
+      "zip": "03_Looped_Datasets/Dataset_035.zip",
+      "zip_opens": true,
+      "zip_testzip_ok": true,
+      "entries": [
+        "Dataset_035/uci_adult.zip"
+      ],
+      "expected_entry": "Dataset_035/uci_adult.zip",
+      "has_expected_entry": true,
+      "has_forbidden_split_markers": false,
+      "file_count": 1,
+      "zip_sha256_matches_inventory": true,
+      "source_found": true,
+      "source_path": "data_storage/library_source_cache/uci_adult.zip",
+      "bytes_identical_to_source": true,
+      "original_size_matches": true,
+      "original_sha256_matches": true,
+      "pass": true
+    }
+  ]
+}

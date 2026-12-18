@@ -1,0 +1,212 @@
+{
+  "Dataset_001": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_001.zip",
+    "dataset_name": "UCI Iris"
+  },
+  "Dataset_002": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_002.zip",
+    "dataset_name": "UCI Bike Sharing Dataset"
+  },
+  "Dataset_003": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_003.zip",
+    "dataset_name": "UCI Heart Disease"
+  },
+  "Dataset_004": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_004.zip",
+    "dataset_name": "MIMIC-IV Clinical Database Demo v2.2"
+  },
+  "Dataset_005": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_005.zip",
+    "dataset_name": "MNIST Handwritten Digits (NPZ)"
+  },
+  "Dataset_006": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_006.zip",
+    "dataset_name": "BreastMNIST (MedMNIST v2)"
+  },
+  "Dataset_007": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_007.zip",
+    "dataset_name": "OrganAMNIST (MedMNIST v2)"
+  },
+  "Dataset_008": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_008.zip",
+    "dataset_name": "Diabetes 130-US Hospitals (1999-2008)"
+  },
+  "Dataset_009": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_009.zip",
+    "dataset_name": "Breast Cancer Wisconsin (Original)"
+  },
+  "Dataset_010": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_010.zip",
+    "dataset_name": "Heart Failure Clinical Records"
+  },
+  "Dataset_011": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_011.zip",
+    "dataset_name": "Pima Indians Diabetes Database"
+  },
+  "Dataset_012": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_012.zip",
+    "dataset_name": "Water Plant Replay-Attack Network Communications"
+  },
+  "Dataset_013": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_013.zip",
+    "dataset_name": "UAV Ground Telemetry for Intrusion Detection"
+  },
+  "Dataset_014": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_014.zip",
+    "dataset_name": "AIR4LIFE Dual-Node Air Quality Telemetry"
+  },
+  "Dataset_015": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_015.zip",
+    "dataset_name": "NSL-KDD Training Set (KDDTrain+)"
+  },
+  "Dataset_016": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_016.zip",
+    "dataset_name": "NSL-KDD Test Set (KDDTest+)"
+  },
+  "Dataset_017": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_017.zip",
+    "dataset_name": "IoT-23 CTU-IoT-Malware-Capture-1-1 Conn Log Labeled"
+  },
+  "Dataset_018": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_018.zip",
+    "dataset_name": "CTU-13 Capture-46 Virut Botnet Binetflow"
+  },
+  "Dataset_019": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_019.zip",
+    "dataset_name": "AG News Train Split (Hugging Face Parquet)"
+  },
+  "Dataset_020": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_020.zip",
+    "dataset_name": "MNIST Test Split (Hugging Face Parquet)"
+  },
+  "Dataset_021": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_021.zip",
+    "dataset_name": "Fashion-MNIST Training Images (IDX)"
+  },
+  "Dataset_022": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_022.zip",
+    "dataset_name": "Fashion-MNIST Test Images (IDX)"
+  },
+  "Dataset_023": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_023.zip",
+    "dataset_name": "UCI Appliances Energy Prediction"
+  },
+  "Dataset_024": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_024.zip",
+    "dataset_name": "UCI Beijing Multi-Site Air Quality"
+  },
+  "Dataset_025": {
+    "category": "success",
+    "scenario": "normal_processing",
+    "zip": "01_Success_Datasets/Dataset_025.zip",
+    "dataset_name": "UCI ElectricityLoadDiagrams20112014"
+  },
+  "Dataset_026": {
+    "category": "failed",
+    "scenario": "mec_unavailable",
+    "zip": "02_Failed_Datasets/Dataset_026.zip",
+    "dataset_name": "SHIoT-DDoS Flow Records (Zenodo)"
+  },
+  "Dataset_027": {
+    "category": "failed",
+    "scenario": "cloud_unavailable",
+    "zip": "02_Failed_Datasets/Dataset_027.zip",
+    "dataset_name": "IoTID20 Packet-Level Flow Labels (Zenodo)"
+  },
+  "Dataset_028": {
+    "category": "failed",
+    "scenario": "storage_capacity_insufficient",
+    "zip": "02_Failed_Datasets/Dataset_028.zip",
+    "dataset_name": "CIFAR-10 Train Split (Hugging Face Parquet)"
+  },
+  "Dataset_029": {
+    "category": "failed",
+    "scenario": "transfer_interruption",
+    "zip": "02_Failed_Datasets/Dataset_029.zip",
+    "dataset_name": "GTSRB Training Set (Fixed)"
+  },
+  "Dataset_030": {
+    "category": "failed",
+    "scenario": "controlled_processing_failure",
+    "zip": "02_Failed_Datasets/Dataset_030.zip",
+    "dataset_name": "CIFAR-100 Train Split (Hugging Face Parquet)"
+  },
+  "Dataset_031": {
+    "category": "looped",
+    "scenario": "repeated_scheduling",
+    "zip": "03_Looped_Datasets/Dataset_031.zip",
+    "dataset_name": "UCI Wine Dataset"
+  },
+  "Dataset_032": {
+    "category": "looped",
+    "scenario": "duplicate_processing_requests",
+    "zip": "03_Looped_Datasets/Dataset_032.zip",
+    "dataset_name": "Fashion-MNIST Test Labels (IDX)"
+  },
+  "Dataset_033": {
+    "category": "looped",
+    "scenario": "repeated_transfer_retry",
+    "zip": "03_Looped_Datasets/Dataset_033.zip",
+    "dataset_name": "Fashion-MNIST Training Labels (IDX)"
+  },
+  "Dataset_034": {
+    "category": "looped",
+    "scenario": "circular_task_dependency",
+    "zip": "03_Looped_Datasets/Dataset_034.zip",
+    "dataset_name": "PAWS-Wiki Labeled Final Sample (80 pairs)"
+  },
+  "Dataset_035": {
+    "category": "looped",
+    "scenario": "retry_limit_and_timeout",
+    "zip": "03_Looped_Datasets/Dataset_035.zip",
+    "dataset_name": "UCI Adult (Census Income) Dataset"
+  }
+}

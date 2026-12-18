@@ -210,6 +210,15 @@
       </div>
 
       <div class="sidebar-footer">
+        {% if request.user.is_staff %}
+        <button type="button" class="nav-item nav-item-button nav-item-danger" id="btn-reset-backend" title="Reset backend processed session data" style="width:100%;background:none;border:0;cursor:pointer;text-align:left;">
+          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+          <span class="nav-text">Reset Backend</span>
+        </button>
+        {% endif %}
         <div class="system-meta-badge">
           <span class="meta-label">SecureDT Console</span>
           <span class="meta-version">v2.4 LTS</span>
@@ -287,7 +296,37 @@
   <style>
     .agent-download-item { display: block; padding: 8px 10px; border-radius: 8px; color: #0f172a !important; text-decoration: none; font-size: 0.8rem; line-height: 1.35; }
     .agent-download-item:hover, .agent-download-item:focus { background: #eef2ff; }
+    .nav-item-button { font: inherit; }
+    .nav-item-danger { color: #b91c1c; }
+    .nav-item-danger:hover { background: #fef2f2; color: #991b1b; }
+    .nav-item-button:disabled { opacity: 0.6; cursor: not-allowed; }
   </style>
+  <script>
+    // Reset backend processed session (staff only). Reuses existing dashboard reset endpoint.
+    (function () {
+      var resetBtn = document.getElementById('btn-reset-backend');
+      if (!resetBtn) return;
+      resetBtn.addEventListener('click', async function () {
+        if (!window.confirm('Reset backend processed session data? Dashboard counts and history will restart from zero. Existing records/files are retained.')) return;
+        var tokenMatch = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
+        var token = tokenMatch ? decodeURIComponent(tokenMatch[1]) : '';
+        resetBtn.disabled = true;
+        try {
+          var resp = await fetch('{% url "api_dashboard_reset" %}', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'X-CSRFToken': token, 'Accept': 'application/json' }
+          });
+          var data = await resp.json();
+          if (!resp.ok || !data.success) throw new Error(data.error || ('HTTP ' + resp.status));
+          window.location.reload();
+        } catch (err) {
+          window.alert('Reset failed: ' + err.message);
+          resetBtn.disabled = false;
+        }
+      });
+    })();
+  </script>
   <script>
     // Edge Agent download chooser (Windows EXE / Linux DEB) for every page.
     document.querySelectorAll('.js-agent-download').forEach(function (btn) {

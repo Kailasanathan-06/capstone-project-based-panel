@@ -285,7 +285,7 @@ body.sidebar-collapsed .app-content { margin-left: var(--sidebar-collapsed-width
 .metric-card, .kpi-card { background: var(--bg-card) !important; border: 1px solid var(--border-card) !important; border-radius: var(--radius-lg) !important; padding: 18px 20px !important; display: flex !important; flex-direction: column !important; box-shadow: var(--shadow-sm) !important; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important; min-width: 0 !important; }
 .metric-card:hover, .kpi-card:hover { transform: translateY(-2px) !important; border-color: var(--border-card-hover) !important; box-shadow: var(--shadow-md) !important; }
 .metric-header { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; margin-bottom: 12px !important; gap: 8px !important; }
-.metric-label, .kpi-label { font-size: 0.74rem !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: 0.06em !important; color: var(--text-muted) !important; }
+.metric-label, .kpi-label { font-size: 0.74rem !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: 0.06em !important; color: var(--text-muted) !important; display: block; line-height: 1.4; margin-bottom: 6px; }
 .metric-icon { width: 18px !important; height: 18px !important; max-width: 18px !important; max-height: 18px !important; color: var(--color-primary); flex-shrink: 0 !important; display: inline-block !important; }
 .metric-icon-wrap { width: 36px !important; height: 36px !important; min-width: 36px !important; border-radius: 10px !important; display: flex !important; align-items: center !important; justify-content: center !important; flex-shrink: 0 !important; }
 .metric-icon-wrap.cyan { background: #eef2ff; color: #4f46e5; }
@@ -294,7 +294,7 @@ body.sidebar-collapsed .app-content { margin-left: var(--sidebar-collapsed-width
 .metric-icon-wrap.green { background: #ecfdf5; color: #059669; }
 .metric-icon-wrap.red { background: #fef2f2; color: #dc2626; }
 .metric-icon-wrap.amber { background: #fffbeb; color: #d97706; }
-.metric-value, .kpi-value { font-size: 2rem !important; font-weight: 750 !important; color: var(--text-main) !important; letter-spacing: -0.035em !important; line-height: 1.15 !important; }
+.metric-value, .kpi-value { font-size: 2rem !important; font-weight: 750 !important; color: var(--text-main) !important; letter-spacing: -0.035em !important; line-height: 1.15 !important; display: block; word-break: break-word; }
 .metric-sub, .kpi-meta, .kpi-subtext { font-size: 0.8rem !important; color: var(--text-secondary) !important; margin-top: 6px !important; line-height: 1.4 !important; }
 .kpi-value.primary { color: var(--color-primary) !important; }
 .kpi-value.info { color: var(--color-info) !important; }
@@ -541,11 +541,14 @@ body.sidebar-collapsed .app-content { margin-left: var(--sidebar-collapsed-width
 .va-ring circle { stroke: #c7d2fe; }
 
 /* Modals */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(3px); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal, .modal-content { background: var(--bg-surface); border: 1px solid var(--border-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); width: 100%; max-width: 560px; overflow: hidden; }
+.modal { position: fixed; inset: 0; z-index: 2000; display: none; align-items: center; justify-content: center; padding: 20px; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(3px); }
+.modal-content { position: relative; z-index: 1; background: var(--bg-surface); border: 1px solid var(--border-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); width: 100%; max-width: 560px; max-height: calc(100vh - 40px); overflow-y: auto; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--border-subtle); }
 .modal-header h2, .modal-header h3 { margin: 0; }
-.modal-content { padding: 22px; border: none; box-shadow: none; max-width: none; border-radius: 0; }
+.modal-content > form,
+.modal-content > #mec-detail-content,
+.modal-content > .modal-body { padding: 20px 22px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px; border-top: 1px solid var(--border-subtle); background: #fbfcfe; }
 .modal-close, .modal-close-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .modal-close:hover, .modal-close-btn:hover { color: var(--text-main); background: #e8edf5; }

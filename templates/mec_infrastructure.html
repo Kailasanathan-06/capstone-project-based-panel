@@ -156,6 +156,20 @@
   </div>
 </section>
 
+<!-- Inline MEC detail panel (reliable fallback for the Details action) -->
+<section class="card" id="mec-detail-panel" style="display:none;margin-top:var(--space-5);">
+  <div class="card-header" style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);">
+    <div>
+      <h2 class="card-title" id="mec-detail-panel-title">MEC Node Details</h2>
+      <p class="card-subtitle">Selected MEC system information</p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" id="mec-detail-panel-close">Close</button>
+  </div>
+  <div id="mec-detail-panel-content" style="padding:0 var(--space-5) var(--space-5) var(--space-5);color:var(--color-text-muted);font-size:0.95rem;line-height:1.5;">
+    Select a MEC node to view details.
+  </div>
+</section>
+
 <!-- Register MEC Modal -->
 <div id="register-mec-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="reg-modal-title" style="display:none;">
   <div class="modal-backdrop" tabindex="-1"></div>
@@ -187,18 +201,63 @@
 </div>
 
 <!-- MEC Detail Modal -->
-<div id="mec-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" style="display:none;z-index:1100;">
+<div id="mec-detail-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" style="display:none;">
   <div class="modal-backdrop" tabindex="-1"></div>
   <div class="modal-content" style="max-width:640px;max-height:80vh;overflow-y:auto;">
     <div class="modal-header">
       <h2 id="detail-modal-title">MEC Node Details</h2>
       <button class="modal-close" aria-label="Close">&times;</button>
     </div>
-    <div id="mec-detail-content" style="padding-top:var(--space-2);">
+    <div id="mec-detail-content" style="padding:20px 22px;">
       Loading...
     </div>
   </div>
 </div>
+<style>
+  /* Defensive modal layout (keeps Details view working even if style.css is cached). */
+  #register-mec-modal.modal, #mec-detail-modal.modal {
+    position: fixed; inset: 0; z-index: 2000; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  #register-mec-modal .modal-backdrop, #mec-detail-modal .modal-backdrop {
+    position: absolute; inset: 0; background: rgba(15,23,42,.45);
+  }
+  #register-mec-modal .modal-content, #mec-detail-modal .modal-content {
+    position: relative; z-index: 1; background: var(--bg-surface, #fff);
+    border: 1px solid var(--border-card, #e6ebf3); border-radius: 14px;
+    width: 100%; max-height: calc(100vh - 40px); overflow-y: auto;
+    box-shadow: 0 18px 50px rgba(15,23,42,.18);
+  }
+  #register-mec-modal .modal-content > form { padding: 20px 22px; }
+
+  /* Clear, readable MEC detail layout */
+  #mec-detail-content, #mec-detail-panel-content { font-size: 15px; line-height: 1.5; color: var(--text-main, #1e293b); }
+  .mec-detail-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px 20px; align-items: start;
+  }
+  .mec-detail-item {
+    background: var(--bg-elevated, #f8fafc); border: 1px solid var(--border-subtle, #eef1f6);
+    border-radius: 10px; padding: 14px 16px; min-width: 0;
+  }
+  .mec-detail-label {
+    display: block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--text-muted, #64748b); margin-bottom: 6px;
+  }
+  .mec-detail-value {
+    display: block; font-size: 1.05rem; font-weight: 700; color: var(--text-main, #1e293b);
+    line-height: 1.35; word-break: break-word; overflow-wrap: anywhere;
+  }
+  .mec-detail-value.mono { font-family: var(--font-mono, Consolas, monospace); font-size: 0.98rem; }
+  .mec-detail-value.success { color: #059669; }
+  .mec-detail-value.warning { color: #d97706; }
+  .mec-detail-value.danger { color: #dc2626; }
+  #mec-detail-modal .modal-content { max-width: 760px; }
+  #mec-detail-content .table th, #mec-detail-content .table td,
+  #mec-detail-panel-content .table th, #mec-detail-panel-content .table td { font-size: 0.88rem; padding: 10px 12px; }
+  @media (max-width: 900px) { .mec-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .mec-detail-grid { grid-template-columns: 1fr; } }
+</style>
 {% endblock %}
 
 {% block extra_js %}
@@ -347,11 +406,27 @@ document.addEventListener('DOMContentLoaded', () => {
   window.showMECDetail = async (deviceId) => {
     const content = document.getElementById('mec-detail-content');
     const title = document.getElementById('detail-modal-title');
+    const panel = document.getElementById('mec-detail-panel');
+    const panelTitle = document.getElementById('mec-detail-panel-title');
+    const panelContent = document.getElementById('mec-detail-panel-content');
     const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const detailItem = (label, value, mono=false, statusClass='') => (
+      '<div class="mec-detail-item">' +
+        '<div class="mec-detail-label">' + escHtml(label) + '</div>' +
+        '<div class="mec-detail-value ' + (mono ? 'mono ' : '') + (statusClass || '') + '">' + escHtml(value) + '</div>' +
+      '</div>'
+    );
+    const showPanel = (html, heading) => {
+      if (panelTitle) panelTitle.textContent = heading || ('MEC Node Details - ' + deviceId);
+      if (panelContent) panelContent.innerHTML = html;
+      if (panel) { panel.style.display = 'block'; panel.scrollIntoView({behavior:'smooth', block:'start'}); }
+    };
     try {
       if (title) title.textContent = 'MEC Node Details - ' + deviceId;
-      if (content) content.innerHTML = '<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">Loading details for ' + escHtml(deviceId) + '...</p>';
+      const loading = '<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">Loading details for ' + escHtml(deviceId) + '...</p>';
+      if (content) content.innerHTML = loading;
       openModal(detModal);  // open first: any later failure still shows an explanation
+      showPanel(loading, 'MEC Node Details - ' + deviceId);
       const mec = await SecureDT.api('/mec/' + deviceId + '/');
       if (!mec || typeof mec !== 'object') throw new Error('No detail data returned (session expired? please refresh and try again)');
       let heartbeats = [];
@@ -362,31 +437,35 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!content) return;
       const statusText = mec.is_revoked ? 'Revoked' : (mec.rejected_at && !mec.is_approved ? 'Rejected' : (!mec.is_approved ? 'Pending Approval' : (mec.is_online ? 'Online' : 'Offline')));
       const statusClass = mec.is_online && mec.is_approved ? 'success' : (!mec.is_approved ? 'warning' : 'danger');
-      content.innerHTML =
-        '<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:var(--space-4);">' +
-          '<div><span class="kpi-label">Device ID</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.device_id) + '</span></div>' +
-          '<div><span class="kpi-label">System Name</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.system_name || '--') + '</span></div>' +
-          '<div><span class="kpi-label">Status</span><span class="kpi-value ' + statusClass + '" style="font-size:1rem;">' + statusText + '</span></div>' +
-          '<div><span class="kpi-label">Approval</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.approval_status || (mec.is_approved ? 'APPROVED' : 'PENDING')) + '</span></div>' +
-          '<div><span class="kpi-label">Hostname</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.hostname || '--') + '</span></div>' +
-          '<div><span class="kpi-label">OS</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(mec.operating_system || '--') + '</span></div>' +
-          '<div><span class="kpi-label">Registered</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(timeAgo(mec.registered_at)) + '</span></div>' +
-          '<div><span class="kpi-label">Last Heartbeat</span><span class="kpi-value" style="font-size:1rem;">' + escHtml(timeAgo(mec.last_heartbeat || mec.last_seen)) + '</span></div>' +
-          '<div><span class="kpi-label">Last Known IP</span><span class="kpi-value font-mono" style="font-size:1rem;">' + escHtml(mec.last_known_ip || '--') + '</span></div>' +
+      const detailHtml =
+        '<div class="mec-detail-grid">' +
+          detailItem('Device ID', mec.device_id, true) +
+          detailItem('System Name', mec.system_name || '--') +
+          detailItem('Status', statusText, false, statusClass) +
+          detailItem('Approval', mec.approval_status || (mec.is_approved ? 'APPROVED' : 'PENDING')) +
+          detailItem('Hostname', mec.hostname || '--', true) +
+          detailItem('OS', mec.operating_system || '--') +
+          detailItem('Registered', timeAgo(mec.registered_at)) +
+          detailItem('Last Heartbeat', timeAgo(mec.last_heartbeat || mec.last_seen)) +
+          detailItem('Last Known IP', mec.last_known_ip || '--', true) +
         '</div>' +
         (heartbeats.length ?
-          '<h3 style="font-size:var(--font-size-sm);font-weight:700;margin-bottom:var(--space-3);">Recent Telemetry</h3>' +
-          '<div class="table-container" style="max-height:260px;">' +
-            '<table class="table"><thead><tr><th>Time</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Latency</th><th>Energy</th><th>Task</th></tr></thead><tbody>' +
+          '<h3 style="font-size:1rem;font-weight:700;margin:18px 0 10px;color:var(--text-main,#1e293b);">Recent Telemetry</h3>' +
+          '<div class="table-container" style="max-height:280px;">' +
+            '<table class="table" style="font-size:0.9rem;"><thead><tr><th>Time</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Latency</th><th>Energy</th><th>Task</th></tr></thead><tbody>' +
             heartbeats.slice(0,20).map(h =>
               '<tr><td>' + escHtml(timeAgo(h.timestamp)) + '</td><td>' + escHtml(h.cpu_usage) + '%</td><td>' + escHtml(h.ram_usage) + '%</td><td>' + escHtml(h.disk_usage) + '%</td><td>' + escHtml(h.network_latency) + 'ms</td><td>' + escHtml(h.energy_estimate) + 'Wh</td><td>' + escHtml(h.current_task || '--') + '</td></tr>'
             ).join('') +
             '</tbody></table></div>'
-        : '<p style="color:var(--color-text-muted);font-size:var(--font-size-sm);">No telemetry data available yet.</p>');
+        : '<p style="color:var(--color-text-muted);font-size:0.95rem;margin-top:8px;">No telemetry data available yet.</p>');
+      content.innerHTML = detailHtml;
+      showPanel(detailHtml, 'MEC Node Details - ' + (mec.device_id || deviceId));
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      if (content) content.innerHTML = '<p style="color:var(--color-danger);font-size:var(--font-size-sm);">Failed to load details for ' + escHtml(deviceId) + ': ' + escHtml(msg) + '</p>';
+      const errHtml = '<p style="color:var(--color-danger);font-size:var(--font-size-sm);">Failed to load details for ' + escHtml(deviceId) + ': ' + escHtml(msg) + '</p>';
+      if (content) content.innerHTML = errHtml;
       openModal(detModal);
+      showPanel(errHtml, 'MEC Node Details - ' + deviceId);
       if (window.SecureDT) SecureDT.showToast('Failed to load MEC details: ' + msg, 'error');
     }
   };
@@ -430,6 +509,11 @@ document.addEventListener('DOMContentLoaded', () => {
       loadMECs();
     } catch(err) { handleApprovalError(err, 'revoking a MEC'); }
   };
+
+  document.getElementById('mec-detail-panel-close')?.addEventListener('click', () => {
+    const panel = document.getElementById('mec-detail-panel');
+    if (panel) panel.style.display = 'none';
+  });
 
   document.getElementById('refresh-mecs-btn')?.addEventListener('click', loadMECs);
   loadMECs();
